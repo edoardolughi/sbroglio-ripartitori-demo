@@ -1,0 +1,225 @@
+/*
+ * Sbroglio · app dei ripartitori (demo).
+ * Colori del sito Sbroglio: nero, bianco caldo, un solo arancio per le azioni.
+ * Pensata per il telefono, con i guanti e poca luce: tasti grandi, testo grande, poco da leggere.
+ */
+:root {
+  color-scheme: dark;
+  --carta: #060606;
+  --pannello: #141413;
+  --pannello-alto: #1d1d1b;
+  --grafite: #f2f0ea;
+  --grigio: #a8a8a4;
+  --linea: rgba(255, 255, 255, 0.14);
+  --accento: #ff5a1f;
+  --ok: #7fd18b;
+  --attesa: #ffc15e;
+  --errore: #ff8a73;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --grazie: "Didot", "Bodoni 72", "Times New Roman", serif;
+  --raggio: 14px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--carta);
+  color: var(--grafite);
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ───── barra in alto ───── */
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: rgba(6, 6, 6, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--linea);
+}
+.marchio { font-family: var(--grazie); font-size: 24px; color: var(--grafite); text-decoration: none; }
+.punto { color: var(--accento); }
+.azienda { color: var(--grigio); font-size: 14px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rete {
+  border: 1px solid var(--linea);
+  background: var(--pannello);
+  color: var(--grafite);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.rete.ok::before, .rete.attesa::before, .rete.offline::before {
+  content: "";
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+.rete.ok::before { background: var(--ok); }
+.rete.attesa::before { background: var(--attesa); }
+.rete.offline::before { background: var(--errore); }
+
+main { padding: 16px; max-width: 720px; margin: 0 auto; outline: none; }
+
+/* ───── testi ───── */
+h1 { font-family: var(--grazie); font-weight: 400; font-size: 30px; line-height: 1.1; margin: 8px 0 4px; }
+h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--grigio); font-weight: 600; margin: 28px 0 10px; }
+p { margin: 6px 0; }
+.sotto { color: var(--grigio); font-size: 15px; }
+.indietro { display: inline-block; color: var(--grigio); text-decoration: none; font-size: 15px; padding: 6px 0; }
+.demo-nota { text-align: center; color: var(--grigio); font-size: 12px; margin: 32px 16px 0; }
+
+/* ───── schede e righe ───── */
+.scheda {
+  background: var(--pannello);
+  border: 1px solid var(--linea);
+  border-radius: var(--raggio);
+  padding: 16px;
+  margin: 12px 0;
+}
+a.scheda, button.scheda { display: block; width: 100%; text-align: left; color: inherit; text-decoration: none; font: inherit; }
+a.scheda:active, button.scheda:active { background: var(--pannello-alto); }
+.riga { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dati { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 8px 0 0; font-size: 15px; }
+.dati dt { color: var(--grigio); }
+.dati dd { margin: 0; }
+
+.lista { list-style: none; margin: 0; padding: 0; }
+.lista li { border-bottom: 1px solid var(--linea); }
+.lista li:last-child { border-bottom: 0; }
+.lista a { display: flex; align-items: center; gap: 12px; padding: 14px 4px; color: inherit; text-decoration: none; min-height: 56px; }
+.lista .grande { font-size: 20px; font-weight: 600; min-width: 64px; }
+.lista .orario { color: var(--grigio); font-size: 15px; flex: 1; }
+
+/* ───── etichette di stato ───── */
+.stato {
+  display: inline-block;
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--linea);
+  color: var(--grigio);
+  white-space: nowrap;
+}
+.stato.fatto { color: var(--ok); border-color: rgba(127, 209, 139, 0.5); }
+.stato.assente, .stato.in-parte { color: var(--attesa); border-color: rgba(255, 193, 94, 0.5); }
+.stato.attivo { color: var(--accento); border-color: rgba(255, 90, 31, 0.6); }
+
+.barra-avanzamento { height: 8px; background: var(--pannello-alto); border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
+.barra-avanzamento span { display: block; height: 100%; background: var(--accento); }
+
+/* ───── tasti ───── */
+.tasto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 18px;
+  margin: 10px 0;
+  border-radius: var(--raggio);
+  border: 1px solid var(--linea);
+  background: var(--pannello-alto);
+  color: var(--grafite);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tasto.primario { background: var(--accento); border-color: var(--accento); color: #0b0b0b; }
+.tasto.leggero { background: transparent; }
+.tasto:disabled { opacity: 0.4; cursor: not-allowed; }
+.tasti-due { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tasti-due .tasto { margin: 0; }
+
+/* ───── moduli ───── */
+label { display: block; font-size: 15px; color: var(--grigio); margin: 14px 0 6px; }
+input, select, textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 18px;
+  color: var(--grafite);
+  background: var(--pannello-alto);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 50px;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accento); outline-offset: 1px; }
+textarea { min-height: 90px; }
+.misure { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.misure label { margin-top: 0; }
+.campo-codice { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.campo-codice .tasto { margin: 0; width: auto; }
+.avviso { color: var(--attesa); font-size: 15px; margin: 8px 0; }
+.errore { color: var(--errore); font-size: 15px; margin: 8px 0; }
+.ok-testo { color: var(--ok); font-size: 15px; margin: 8px 0; }
+
+.foto-anteprima { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin-top: 8px; border: 1px solid var(--linea); }
+.miniatura { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--linea); flex: none; }
+
+/* ───── lettore codice a barre e firma, a tutto schermo ───── */
+.foglio {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.foglio video { flex: 1; width: 100%; object-fit: cover; border-radius: 12px; background: #111; min-height: 0; }
+.mirino { position: relative; flex: 1; display: flex; min-height: 0; }
+.mirino::after {
+  content: "";
+  position: absolute;
+  left: 10%; right: 10%; top: 40%; height: 20%;
+  border: 2px solid var(--accento);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.firma {
+  flex: none;
+  height: min(42vh, 320px);
+  width: 100%;
+  background: #f2f0ea;
+  border-radius: 12px;
+  touch-action: none;
+  min-height: 0;
+}
+.foglio h1 { font-size: 24px; }
+.foglio .sotto { margin-bottom: 10px; }
+
+/* ───── anteprima della mail ───── */
+.anteprima-mail { width: 100%; height: 420px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; }
+pre.file {
+  background: var(--pannello-alto);
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* ───── cartello da stampare ───── */
+.cartello { background: #fff; color: #111; border-radius: 10px; padding: 20px; }
+.cartello h1 { font-family: var(--sans); font-weight: 700; color: #111; }
+.cartello table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 16px; }
+.cartello th, .cartello td { border-bottom: 1px solid #ccc; padding: 6px; text-align: left; }
+.cartello img { width: 140px; height: 140px; }

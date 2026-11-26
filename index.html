@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sbroglio · Ripartitori</title>
+  <meta name="theme-color" content="#060606">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ripartitori">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icona-180.png">
+  <link rel="icon" href="icona.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="stile.css?v=3">
+</head>
+<body>
+  <header class="barra">
+    <a class="marchio" href="#/">Sbroglio<span class="punto">.</span></a>
+    <span class="azienda" id="azienda"></span>
+    <button class="rete" id="rete" type="button" aria-live="polite"></button>
+  </header>
+  <main id="vista" tabindex="-1"></main>
+  <div class="foglio" id="foglio" hidden></div>
+  <p class="demo-nota">Demo con dati inventati. Niente viene mandato davvero.</p>
+
+  <!-- Librerie: lettura dei codici a barre e PDF. Il service worker le tiene sul telefono per il lavoro senza rete. -->
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+  <script src="azienda.js?v=3"></script>
+  <script src="dati-demo.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>
