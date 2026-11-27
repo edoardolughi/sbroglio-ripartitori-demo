@@ -80,6 +80,13 @@
     return n;
   }
   function vai(h) { location.hash = h; }
+  // Matricola Perry: EAN-8, 8 cifre, l'ultima è di controllo (pesi 3-1-3-1-3-1-3).
+  function matricolaValida(t) {
+    if (!/^\d{8}$/.test(t)) return false;
+    let somma = 0;
+    for (let i = 0; i < 7; i++) somma += (+t[i]) * (i % 2 === 0 ? 3 : 1);
+    return (10 - somma % 10) % 10 === +t[7];
+  }
 
   // Orario per ogni interno: in ordine di scala, piano e interno, giorno per giorno.
   function assegnaOrari(c) {
@@ -167,33 +174,55 @@
     if (!window.ZXing) {
       foglio.innerHTML =
         '<h1>Lettore non disponibile</h1>' +
-        '<p class="sotto">La libreria del lettore non è stata caricata (serve la rete la prima volta). Scrivi il codice a mano.</p>' +
+        '<p class="sotto">La libreria del lettore non è stata caricata (serve la rete la prima volta). Scrivi le 8 cifre a mano.</p>' +
         '<button class="tasto primario" id="chiudi-lettore">Scrivo a mano</button>';
       document.getElementById("chiudi-lettore").onclick = chiudiFoglio;
       return;
     }
     foglio.innerHTML =
       '<h1>Inquadra il codice</h1>' +
-      '<p class="sotto">Tieni il codice a barre del ripartitore dentro il riquadro.</p>' +
-      '<div class="mirino"><video id="video" playsinline muted autoplay></video></div>' +
+      '<p class="consiglio">Tieni il telefono <strong>di fronte</strong> al codice, non di sbieco, a una spanna di distanza.</p>' +
+      '<div class="mirino"><video id="video" playsinline muted autoplay></video><div class="riquadro" aria-hidden="true"></div>' +
+      '<p class="letto-grande" id="letto-grande" hidden></p></div>' +
       '<p class="errore" id="errore-lettore" hidden></p>' +
-      '<button class="tasto" id="chiudi-lettore">Scrivo a mano</button>';
-    const lettore = new ZXing.BrowserMultiFormatReader();
-    let chiuso = false;
+      '<div class="tasti-due"><button class="tasto" id="torcia" type="button" hidden>Accendi la torcia</button>' +
+      '<button class="tasto" id="chiudi-lettore" type="button">Scrivo a mano</button></div>';
+    // Impostazioni normali di ZXing (provate dal vivo da Dada il 27/11): limitare i formati
+    // con le regole della libreria a volte blocca la lettura. Gli altri codici si scartano dopo.
+    const lettore = new ZXing.BrowserMultiFormatReader(undefined, 250);
+    let chiuso = false, ultimo = "", torciaAccesa = false;
     function chiudi() { if (chiuso) return; chiuso = true; try { lettore.reset(); } catch (e) {} chiudiFoglio(); }
     document.getElementById("chiudi-lettore").onclick = chiudi;
     lettore.decodeFromConstraints(
-      { video: { facingMode: { ideal: "environment" } } },
+      { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } },
       document.getElementById("video"),
       function (risultato) {
-        if (risultato && !chiuso) {
-          if (navigator.vibrate) navigator.vibrate(80);
-          const testo = risultato.getText();
-          chiudi();
-          quandoLetto(testo);
-        }
+        if (!risultato || chiuso) return;
+        const testo = risultato.getText();
+        if (risultato.getBarcodeFormat() !== ZXing.BarcodeFormat.EAN_8 || !matricolaValida(testo)) return;
+        // Si accetta solo se lo stesso numero esce due volte di fila: niente letture a metà.
+        if (testo !== ultimo) { ultimo = testo; return; }
+        chiuso = true;
+        try { lettore.reset(); } catch (e) {}
+        if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+        const g = document.getElementById("letto-grande");
+        g.hidden = false; g.textContent = testo;
+        setTimeout(function () { chiudiFoglio(); quandoLetto(testo); }, 700);
       }
-    ).catch(function (e) {
+    ).then(function () {
+      // Torcia: c'è su Android (Chrome), su iPhone di solito no. Il tasto compare solo se il telefono la offre.
+      const v = document.getElementById("video");
+      const traccia = v && v.srcObject && v.srcObject.getVideoTracks()[0];
+      const cap = traccia && traccia.getCapabilities ? traccia.getCapabilities() : {};
+      if (!cap.torch) return;
+      const t = document.getElementById("torcia");
+      t.hidden = false;
+      t.onclick = function () {
+        torciaAccesa = !torciaAccesa;
+        traccia.applyConstraints({ advanced: [{ torch: torciaAccesa }] }).catch(function () {});
+        t.textContent = torciaAccesa ? "Spegni la torcia" : "Accendi la torcia";
+      };
+    }).catch(function (e) {
       const el = document.getElementById("errore-lettore");
       if (el) { el.hidden = false; el.textContent = "La fotocamera non si apre (" + (e && e.name ? e.name : "errore") + "). Controlla il permesso della fotocamera, oppure scrivi a mano."; }
     });
@@ -487,11 +516,10 @@
       '<label for="stanza">Stanza</label>' +
       '<input id="stanza" list="stanze" value="' + esc(bozza.stanza) + '" placeholder="Es. Cucina">' +
       '<datalist id="stanze"><option>Cucina</option><option>Soggiorno</option><option>Camera</option><option>Camera 2</option><option>Bagno</option><option>Corridoio</option><option>Studio</option></datalist>' +
-      '<label for="codice">Codice del ripartitore</label>' +
-      '<div class="campo-codice"><input id="codice" inputmode="numeric" value="' + esc(bozza.codice) + '" placeholder="Leggi o scrivi">' +
+      '<label for="codice">Matricola del ripartitore</label>' +
+      '<div class="campo-codice"><input id="codice" inputmode="numeric" maxlength="8" autocomplete="off" value="' + esc(bozza.codice) + '" placeholder="8 cifre">' +
       '<button class="tasto primario" id="leggi" type="button">Leggi</button></div>' +
-      '<div id="ripeti-box" ' + (bozza.aMano && nuovo ? "" : "hidden") + '><label for="codice2">Riscrivi il codice per conferma</label><input id="codice2" inputmode="numeric"></div>' +
-      '<p class="ok-testo" id="letto" hidden></p>' +
+      '<p class="esito-codice" id="letto" aria-live="polite"></p>' +
       '<label>Foto del termosifone</label>' +
       '<label class="tasto" for="foto" style="color:var(--grafite);margin:0">' + (bozza.foto ? "Rifai la foto" : "Fai la foto") + '</label>' +
       '<input id="foto" type="file" accept="image/*" capture="environment" hidden>' +
@@ -518,12 +546,23 @@
         }
         mostraVolume();
         A.campiTermosifone.forEach(function (f) { $("m-" + f.id).oninput = mostraVolume; });
-        $("codice").oninput = function () { bozza.aMano = true; $("ripeti-box").hidden = false; $("letto").hidden = true; };
+        function esitoCodice(t, letto) {
+          const el = $("letto");
+          el.className = "esito-codice";
+          if (!t) { el.textContent = ""; return; }
+          if (t.length < 8) { el.textContent = (8 - t.length) + (t.length === 7 ? " cifra" : " cifre") + " ancora"; return; }
+          if (matricolaValida(t)) { el.classList.add("ok"); el.textContent = (letto ? "Letta: " : "Giusta: ") + t; }
+          else { el.classList.add("no"); el.textContent = "Numero sbagliato: ricontrolla le 8 cifre"; }
+        }
+        esitoCodice(bozza.codice, !bozza.aMano);
+        $("codice").oninput = function () {
+          this.value = this.value.replace(/\D/g, "").slice(0, 8);
+          bozza.aMano = true; esitoCodice(this.value, false); $("errore").hidden = true;
+        };
         $("leggi").onclick = function () {
           apriLettore(function (testo) {
             $("codice").value = testo; bozza.aMano = false;
-            $("ripeti-box").hidden = true;
-            $("letto").hidden = false; $("letto").textContent = "Codice letto: " + testo;
+            esitoCodice(testo, true);
           });
         };
         $("foto").onchange = async function () {
@@ -541,8 +580,8 @@
           bozza.codice = $("codice").value.trim();
           bozza.note = $("note-r").value.trim();
           mostraVolume();
-          if (!bozza.codice) return mostraErrore("Manca il codice del ripartitore.");
-          if (bozza.aMano && nuovo && $("codice2").value.trim() !== bozza.codice) return mostraErrore("I due codici scritti a mano non sono uguali. Ricontrolla.");
+          if (!bozza.codice) return mostraErrore("Manca la matricola del ripartitore.");
+          if (!matricolaValida(bozza.codice)) return mostraErrore("La matricola non torna: sono 8 cifre e l'ultima fa da controllo. Ricontrolla il numero sotto il codice a barre.");
           let doppio = null;
           c.appartamenti.forEach(function (x) { x.ripartitori.forEach(function (y) { if (y.codice === bozza.codice && y.id !== bozza.id) doppio = x; }); });
           if (doppio) return mostraErrore("Questo codice è già nell'interno " + doppio.interno + ". Ricontrolla il ripartitore.");

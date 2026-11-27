@@ -183,16 +183,26 @@ textarea { min-height: 90px; }
   flex-direction: column;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
-.foglio video { flex: 1; width: 100%; object-fit: cover; border-radius: 12px; background: #111; min-height: 0; }
-.mirino { position: relative; flex: 1; display: flex; min-height: 0; }
-.mirino::after {
-  content: "";
+.foglio video { flex: 1; position: relative; z-index: 0; width: 100%; object-fit: cover; border-radius: 12px; background: #111; min-height: 0; }
+.mirino { position: relative; flex: 1; display: flex; min-height: 0; overflow: hidden; border-radius: 12px; margin-bottom: 12px; }
+.riquadro {
   position: absolute;
-  left: 10%; right: 10%; top: 40%; height: 20%;
-  border: 2px solid var(--accento);
+  left: 8%; right: 8%; top: 42%; height: 16%;
+  border: 3px solid var(--accento);
   border-radius: 10px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45);
   pointer-events: none;
 }
+.letto-grande {
+  position: absolute; left: 0; right: 0; top: 42%;
+  margin: 0; text-align: center;
+  font-size: 44px; font-weight: 700; letter-spacing: .06em;
+  color: #fff; text-shadow: 0 2px 12px #000;
+}
+.consiglio { font-size: 17px; line-height: 1.4; margin: 0 0 12px; }
+.esito-codice { min-height: 1.4em; font-size: 15px; margin: 8px 0; color: var(--grigio); }
+.esito-codice.ok { color: var(--ok); font-size: 22px; font-weight: 700; letter-spacing: .04em; }
+.esito-codice.no { color: var(--errore, #e5484d); font-weight: 600; }
 .firma {
   flex: none;
   height: min(42vh, 320px);

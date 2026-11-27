@@ -3,14 +3,14 @@
  * così l'app si apre e funziona anche in cantina senza rete.
  * Cambiare VERSIONE a ogni pubblicazione, così i telefoni prendono i file nuovi.
  */
-const VERSIONE = "ripartitori-demo-3";
+const VERSIONE = "ripartitori-demo-4";
 const FILE_APP = [
   "./",
   "index.html",
-  "stile.css?v=3",
-  "app.js?v=3",
-  "azienda.js?v=3",
-  "dati-demo.js?v=3",
+  "stile.css?v=4",
+  "app.js?v=4",
+  "azienda.js?v=4",
+  "dati-demo.js?v=4",
   "manifest.webmanifest",
   "icona.svg",
   "icona-180.png",
