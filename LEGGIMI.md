@@ -18,7 +18,13 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 
 **Ufficio:** stati del cantiere, scheda dell'appartamento in sola lettura (conti, termosifoni con foto, assenza con posizione, manleva), «Manda tutto» con anteprima del foglio EQUO, mail all'amministratore e PDF delle manleve, appartamenti da recuperare per zona, cartello con gli orari da stampare o salvare in PDF.
 
-**Per provarla:** dalla home, «Carica cantieri di esempio già avviati» crea un cantiere a metà (fatto, in parte, assente, in corso) e uno chiuso dal tecnico, pronto per l'ufficio. «Ricomincia la demo da capo» cancella tutto. Nell'app vera per SEAR al loro posto ci sarà la guida per i tecnici.
+**Nuovo cantiere (ufficio):** tre strade per l'elenco degli appartamenti: generato (scale × piani × interni per piano), incollato dall'Excel dell'amministratore, oppure il **foglio «Ripartitori» esportato da EQUO** (.xml) se il condominio è già in EQUO: appartamenti, termosifoni, misure e matricole arrivano pronti e il tecnico li controlla. In cantiere il tecnico può aggiungere un appartamento non in elenco.
+
+**Assenti:** verbale di passaggio in PDF (data, ora, motivo, posizione del telefono con la precisione), nella cartella per l'amministratore; l'ora del passaggio è anche nella mail.
+
+**File su iPhone:** PDF e foto si aprono con link già pronti e con «Condividi o stampa» (menu del telefono: anteprima, Salva su File, Stampa). Il cartello è un PDF, perché la stampa del browser non funziona nelle app installate su iPhone.
+
+**Per provarla:** dalla home, «Prova con lavori già a metà» crea un cantiere a metà (fatto, in parte, assente, in corso) e uno chiuso dal tecnico, pronto per l'ufficio. «Ricomincia la demo da capo» cancella tutto. Nell'app vera per SEAR al loro posto ci sarà la guida per i tecnici.
 
 **Senza rete:** stato, foto e PDF restano sul telefono (IndexedDB). Le librerie sono dentro l'app (`lib/`), quindi lettore e PDF funzionano anche al primo avvio in cantina. Il segnale in alto simula il lavoro senza rete.
 

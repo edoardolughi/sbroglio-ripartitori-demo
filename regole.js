@@ -123,6 +123,7 @@
     "H(mm)", "L (mm)", "P (mm)", "EL", "POTENZA Δt60 (W)", "RIPARTITORE", "25% H (mm)", "SCHEDA", "TIPO", "NOTE"];
 
   function descrizione(t, tipi) {
+    if (t.tipo === "equo") return String(t.descrizioneEquo || "");
     if (t.tipo === "catalogo") return [t.marca, t.serie, t.modello].map(function (x) { return String(x || "").trim(); }).filter(Boolean).join(" ");
     const tipo = (tipi || []).find(function (x) { return x.id === t.tipo; });
     return tipo ? tipo.etichetta : String(t.tipo || "");
@@ -139,7 +140,8 @@
     ordinati.forEach(function (a) {
       (a.termosifoni || []).forEach(function (t) {
         id++;
-        const note = [t.note, t.letturaMatricola === "a mano" ? "matricola scritta a mano" : ""].filter(Boolean).join(" · ");
+        const note = [t.note, t.letturaMatricola === "a mano" ? "matricola scritta a mano" : "",
+          t.matricolaEquo && t.matricolaEquo !== t.matricola ? "sostituisce " + t.matricolaEquo : ""].filter(Boolean).join(" · ");
         righe.push([
           a.scala, a.piano, String(a.interno), a.nomeUnita || ("Interno " + a.interno), String(t.locale || "").toUpperCase(), id,
           descrizione(t, azienda.tipiTermosifone),
@@ -188,6 +190,89 @@
       '<s:Worksheet s:Name="Ripartitori"><s:Table>\n' + corpo.join("\n") + "\n</s:Table></s:Worksheet>\n</s:Workbook>\n";
   }
 
+  // ───────── nuovo cantiere ─────────
+  // Elenco degli interni generato: scale × piani × interni per piano, numerati di seguito (1, 2, 3…).
+  function generaInterni(scale, pianoDa, pianoA, perPiano) {
+    const elenco = [];
+    let n = 1;
+    const da = Math.round(numero(pianoDa) || 0), a = Math.round(numero(pianoA) || 0), k = Math.round(numero(perPiano) || 0);
+    (scale || []).map(function (x) { return String(x).trim(); }).filter(Boolean).forEach(function (scala) {
+      for (let p = da; p <= a; p++) for (let i = 0; i < k; i++) elenco.push({ scala: scala, piano: p, interno: String(n++), nomeUnita: "" });
+    });
+    return elenco;
+  }
+
+  // Elenco incollato da Excel: una riga per appartamento, «scala; piano; interno; nome» (tab, ; o , come separatore).
+  // Le righe di intestazione o vuote si saltano; il nome è facoltativo.
+  function leggiElencoIncollato(testo) {
+    const elenco = [], scartate = [];
+    String(testo || "").split(/\r?\n/).forEach(function (riga, i) {
+      if (!riga.trim()) return;
+      const c = riga.split(/\t|;|,/).map(function (x) { return x.trim(); });
+      const piano = /^(pt|t|terra|piano terra)$/i.test(c[1] || "") ? 0 : numero(c[1]);
+      if (c.length < 3 || piano === null || !c[2]) { scartate.push(i + 1); return; }
+      elenco.push({ scala: c[0] || "Unica", piano: piano, interno: c[2], nomeUnita: c[3] || "" });
+    });
+    return { elenco: elenco, scartate: scartate };
+  }
+
+  function testoXml(t) {
+    return String(t).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, "&");
+  }
+
+  // Legge il foglio «Ripartitori» che esporta EQUO (XML 2003, quello che si apre con Excel).
+  // Cerca le colonne per nome, non per posizione; rispetta le celle saltate (attributo Index).
+  function leggiFoglioEquo(xml, tipi) {
+    const righe = [];
+    const reRiga = /<(?:\w+:)?Row\b[^>]*>([\s\S]*?)<\/(?:\w+:)?Row>/g;
+    const reCella = /<(?:\w+:)?Cell\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?Cell>)/g;
+    let r;
+    while ((r = reRiga.exec(xml))) {
+      const valori = [];
+      let col = 0, m;
+      reCella.lastIndex = 0;
+      while ((m = reCella.exec(r[1]))) {
+        const idx = /Index="(\d+)"/.exec(m[1]);
+        col = idx ? +idx[1] - 1 : col;
+        const dato = m[2] ? /<(?:\w+:)?Data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?Data>/.exec(m[2]) : null;
+        valori[col] = dato ? testoXml(dato[1]).trim() : "";
+        col++;
+      }
+      righe.push(valori);
+    }
+    const iTesta = righe.findIndex(function (v) { return v.indexOf("RIPARTITORE") >= 0 && v.indexOf("LOCALE") >= 0; });
+    if (iTesta < 0) throw new Error("Non è il foglio «Ripartitori» di EQUO: mancano le colonne LOCALE e RIPARTITORE.");
+    const testa = righe[iTesta];
+    const nome = (righe[0] && righe[0][0]) || "Condominio da EQUO";
+    const col = function (nomeColonna) { return testa.findIndex(function (h) { return String(h || "").replace(/\s+/g, "").toUpperCase() === nomeColonna.replace(/\s+/g, "").toUpperCase(); }); };
+    const C = { scala: col("SCALA"), piano: col("PIANO"), int: col("INT"), unita: col("UNITA' IMMOBILIARE"), locale: col("LOCALE"), desc: col("DESCRIZIONE"),
+      h: col("H(mm)"), l: col("L (mm)"), p: col("P (mm)"), el: col("EL"), rip: col("RIPARTITORE"), tipo: col("TIPO"), note: col("NOTE") };
+    const appartamenti = new Map();
+    let termosifoni = 0;
+    righe.slice(iTesta + 1).forEach(function (v) {
+      const g = function (k) { return C[k] >= 0 && v[C[k]] !== undefined ? v[C[k]] : ""; };
+      if (!g("int") && !g("locale")) return; // righe dei totali
+      const chiave = [g("scala"), g("piano"), g("int")].join("|");
+      if (!appartamenti.has(chiave)) appartamenti.set(chiave, { scala: g("scala") || "Unica", piano: numero(g("piano")) || 0, interno: g("int"), nomeUnita: g("unita"), termosifoni: [] });
+      const desc = g("desc");
+      const tipo = (tipi || []).find(function (x) { return x.etichetta.toLowerCase() === desc.toLowerCase(); });
+      const app = appartamenti.get(chiave);
+      termosifoni++;
+      app.termosifoni.push({
+        id: "e" + termosifoni,
+        locale: g("locale").charAt(0) + g("locale").slice(1).toLowerCase(),
+        tipo: tipo ? tipo.id : "equo", descrizioneEquo: desc,
+        marca: "", serie: "", modello: "",
+        h: g("h"), l: g("l"), p: g("p"), elementi: numero(g("el")) ? g("el") : "", passo: "",
+        conSonda: /N2E$/i.test(g("tipo")),
+        matricola: g("rip"), matricolaEquo: g("rip"), letturaMatricola: "da EQUO",
+        daEquo: true, controllato: false,
+        fotoId: "", mini: "", note: g("note")
+      });
+    });
+    return { nome: nome, appartamenti: Array.from(appartamenti.values()), termosifoni: termosifoni };
+  }
+
   // Nome di file pulito: «Condominio Le Querce» → «condominio-le-querce».
   function nomeFile(t) {
     return String(t || "rilievo").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -209,6 +294,9 @@
     righeEquo: righeEquo,
     totaliEquo: totaliEquo,
     xmlEquo: xmlEquo,
-    nomeFile: nomeFile
+    nomeFile: nomeFile,
+    generaInterni: generaInterni,
+    leggiElencoIncollato: leggiElencoIncollato,
+    leggiFoglioEquo: leggiFoglioEquo
   };
 });

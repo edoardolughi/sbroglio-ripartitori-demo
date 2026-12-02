@@ -297,3 +297,7 @@ button.riga-foto:disabled { cursor: default; opacity: 1; }
   .cartello table { font-size: 14px; }
   .cartello tr { break-inside: avoid; }
 }
+
+/* Link-tasto ancora in preparazione (il file si sta caricando) */
+a.tasto[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
+a.riga-foto { display: flex; align-items: center; gap: 12px; padding: 12px 4px; color: inherit; text-decoration: none; min-height: 56px; }

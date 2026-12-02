@@ -172,3 +172,59 @@ test("dati di esempio: matricole valide e senza doppioni, tipi esistenti, conti 
   assert.equal(d.cantieri[2].stato, "chiuso dal tecnico");
   delete global.window;
 });
+
+test("nuovo cantiere: elenco degli interni generato", () => {
+  const e = R.generaInterni(["A", " B ", ""], 0, 2, 2);
+  assert.equal(e.length, 12);                       // 2 scale × 3 piani × 2
+  assert.deepEqual(e[0], { scala: "A", piano: 0, interno: "1", nomeUnita: "" });
+  assert.deepEqual(e[11], { scala: "B", piano: 2, interno: "12", nomeUnita: "" });
+  assert.deepEqual(R.generaInterni([], 0, 3, 2), []);
+});
+
+test("nuovo cantiere: elenco incollato da Excel", () => {
+  const r = R.leggiElencoIncollato("Scala\tPiano\tInterno\tNome\nA\t0\t1\tRossi\nA;PT;2\nB, 1, 3, Verdi\n\nrotta");
+  assert.deepEqual(r.elenco, [
+    { scala: "A", piano: 0, interno: "1", nomeUnita: "Rossi" },
+    { scala: "A", piano: 0, interno: "2", nomeUnita: "" },
+    { scala: "B", piano: 1, interno: "3", nomeUnita: "Verdi" }
+  ]);
+  assert.deepEqual(r.scartate, [1, 6]);              // intestazione e riga rotta
+});
+
+test("da EQUO: il foglio che esce dall'app si rilegge uguale", () => {
+  const c = cantiereProva();
+  const letto = R.leggiFoglioEquo(R.xmlEquo(c, AZIENDA), AZIENDA.tipiTermosifone);
+  assert.equal(letto.nome, "Condominio di prova");
+  assert.equal(letto.termosifoni, 3);
+  assert.equal(letto.appartamenti.length, 2);        // l'interno senza termosifoni non è nel foglio
+  const cucina = letto.appartamenti[0].termosifoni[0];
+  assert.equal(cucina.locale, "Cucina");
+  assert.equal(cucina.tipo, "ghisa-grandi");
+  assert.equal(cucina.h, "880");
+  assert.equal(cucina.matricola, "12345670");
+  assert.equal(cucina.daEquo, true);
+  assert.equal(letto.appartamenti[1].termosifoni[0].conSonda, true);
+  const sala = letto.appartamenti[0].termosifoni[1];
+  assert.equal(sala.tipo, "equo");                   // descrizione non in elenco: si tiene quella di EQUO
+  assert.equal(R.descrizione(sala, AZIENDA.tipiTermosifone), "Irsap Tesi 3/685");
+});
+
+test("da EQUO: celle saltate (Index), prefisso ss: e totali in fondo", () => {
+  const xml = '<ss:Workbook><ss:Worksheet ss:Name="Ripartitori"><ss:Table>' +
+    '<ss:Row><ss:Cell><ss:Data ss:Type="String">PROVA &amp; C.</ss:Data></ss:Cell></ss:Row>' +
+    '<ss:Row><ss:Cell><ss:Data ss:Type="String">RIPARTITORI</ss:Data></ss:Cell></ss:Row>' +
+    '<ss:Row>' + R.INTESTAZIONE_EQUO.map((h) => '<ss:Cell><ss:Data ss:Type="String">' + h.replace("'", "&apos;") + '</ss:Data></ss:Cell>').join("") + '</ss:Row>' +
+    '<ss:Row><ss:Cell><ss:Data ss:Type="String">A</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="Number">1</ss:Data></ss:Cell>' +
+    '<ss:Cell><ss:Data ss:Type="String">2</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="String">INVENTATO</ss:Data></ss:Cell>' +
+    '<ss:Cell ss:Index="5"><ss:Data ss:Type="String">INGRESSO</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="Number">1</ss:Data></ss:Cell>' +
+    '<ss:Cell><ss:Data ss:Type="String">Tipo strano</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="Number">600</ss:Data></ss:Cell>' +
+    '<ss:Cell ss:Index="13"><ss:Data ss:Type="String">56324150</ss:Data></ss:Cell><ss:Cell ss:Index="16"><ss:Data ss:Type="String">GIUSTO-100N2E</ss:Data></ss:Cell></ss:Row>' +
+    '<ss:Row><ss:Cell ss:Index="15"><ss:Data ss:Type="String">Totale corpi scaldanti</ss:Data></ss:Cell><ss:Cell><ss:Data ss:Type="String">1</ss:Data></ss:Cell></ss:Row>' +
+    '</ss:Table></ss:Worksheet></ss:Workbook>';
+  const letto = R.leggiFoglioEquo(xml, AZIENDA.tipiTermosifone);
+  assert.equal(letto.nome, "PROVA & C.");
+  assert.equal(letto.termosifoni, 1);
+  const t = letto.appartamenti[0].termosifoni[0];
+  assert.deepEqual([t.locale, t.h, t.matricola, t.conSonda, t.tipo], ["Ingresso", "600", "56324150", true, "equo"]);
+  assert.throws(() => R.leggiFoglioEquo("<Workbook></Workbook>", []), /Non è il foglio/);
+});
