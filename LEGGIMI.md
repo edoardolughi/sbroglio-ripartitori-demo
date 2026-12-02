@@ -28,6 +28,20 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 
 **Senza rete:** stato, foto e PDF restano sul telefono (IndexedDB). Le librerie sono dentro l'app (`lib/`), quindi lettore e PDF funzionano anche al primo avvio in cantina. Il segnale in alto simula il lavoro senza rete.
 
+## ⚠ Cosa la demo NON fa ancora (da dire sempre a chi la prova)
+| Cosa | Oggi | Cosa serve |
+|---|---|---|
+| Invio dei dati | **Simulato**: tutto resta sul telefono, il segnale «Tutto inviato» è finto | Server che riceve il rilievo (tappa 4: piattaforma di Ric o PC di SEAR) |
+| Tecnico e ufficio | Stanno **sullo stesso telefono**: l'ufficio non vede gli aggiornamenti del tecnico | Lo stesso server |
+| Foto, manleve, verbali | Esistono **solo su quel telefono**: se si cancellano i dati del browser o si disinstalla l'app, si perdono | Invio automatico al server |
+| Accessi | Nessun nome utente: non si sa quale tecnico ha fatto cosa | Accessi personali (tecnico, ufficio) |
+| Mail | «Manda tutto» è un'anteprima, non parte niente | Invio dal server, con un umano che conferma |
+| EQUO | Il foglio esce nel formato di EQUO, ma **non entra in EQUO da solo** | Risposta di Matilde: EQUO importa da Excel? |
+| Wondel | Non collegato (solo lo stato «in Wondel») | Video di Matilde sul giro di Wondel |
+| Testi | Manleva **provvisoria**, tipi di termosifone in parte provvisori | Testo verificato da SEAR; nomi dei 15 tipi da EQUO |
+| Telefoni | Provata su iPhone e nel browser del Mac, **mai su Android** | Prova su un Android vero |
+| Privacy | Dati inventati; nessuna informativa | Titolare e responsabile del trattamento, informativa, accettazione nella manleva |
+
 ## Da verificare con SEAR (segnato «DA VERIFICARE» in `azienda.js`)
 - Nomi esatti dei 15 tipi UNI 10200 di EQUO (per ora c'è un solo nome copiato da EQUO).
 - Montaggio: ¼ dell'altezza **dal bordo alto**? Centro o bordo del ripartitore?
