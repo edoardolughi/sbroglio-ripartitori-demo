@@ -15,6 +15,38 @@
   const tastoRete = document.getElementById("rete");
   document.getElementById("azienda").textContent = "per " + A.nome;
 
+  // ───────── aspetto: quello dell'azienda (logo e colori) o quello di Sbroglio ─────────
+  const MARCHIO_SBROGLIO = document.querySelector(".marchio").innerHTML;
+  let logoPdf = null; // logo dell'azienda come immagine per i PDF
+  function temaScelto() {
+    let t = "";
+    try { t = localStorage.getItem("sbroglio-tema") || ""; } catch (e) {}
+    return t || (A.tema && A.tema.nome) || "sbroglio";
+  }
+  function applicaTema(nome) {
+    const aziendale = A.tema && nome === A.tema.nome;
+    document.documentElement.dataset.tema = aziendale ? A.tema.nome : "sbroglio";
+    document.querySelector(".marchio").innerHTML = aziendale
+      ? '<img src="' + A.tema.logo + '" alt="' + esc(A.tema.logoAlt || A.nome) + '">'
+      : MARCHIO_SBROGLIO;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", aziendale ? "#ffffff" : "#f2f0ea");
+  }
+  applicaTema(temaScelto());
+  if (A.tema && A.tema.logo) {
+    fetch(A.tema.logo).then(function (r) { return r.blob(); }).then(function (b) {
+      const fr = new FileReader();
+      fr.onload = function () { logoPdf = fr.result; };
+      fr.readAsDataURL(b);
+    }).catch(function () {});
+  }
+  // Logo dell'azienda in alto a destra nei PDF (manleva, verbale, cartello), se l'aspetto è quello dell'azienda.
+  function logoNelPdf(doc) {
+    if (!logoPdf || !A.tema || temaScelto() !== A.tema.nome) return;
+    const larg = 38, alt = larg / (A.tema.logoProporzione || 2);
+    try { doc.addImage(logoPdf, "PNG", 190 - larg, 10, larg, alt); } catch (e) {}
+  }
+
   let S = null; // stato dell'app
 
   // ───────── salvataggio sul telefono ─────────
@@ -462,6 +494,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 20;
     doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+    logoNelPdf(doc);
     doc.text("Dichiarazione di fine intervento", 20, y); y += 8;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10);
     doc.text(A.nome + " · documento generato con Sbroglio (demo)", 20, y); y += 10;
@@ -542,10 +575,18 @@
         '<a class="tasto leggero" href="#/guida">Guida per i tecnici</a>' +
         '<h2>Demo</h2>' +
         '<p class="sotto">Tocca il segnale in alto a destra per provare il lavoro senza rete.</p>' +
+        (A.tema ? '<p class="sotto">Aspetto dell\'app:</p><div class="chips"><button type="button" class="chip' + (temaScelto() === A.tema.nome ? " scelto" : "") + '" data-tema="' + esc(A.tema.nome) + '">' + esc(A.sigla) + '</button>' +
+          '<button type="button" class="chip' + (temaScelto() !== A.tema.nome ? " scelto" : "") + '" data-tema="sbroglio">Sbroglio</button></div>' : '') +
         '<button class="tasto" id="esempio">Prova con lavori già a metà</button>' +
         '<p class="sotto">Riempie la demo con dati inventati, come se il tecnico avesse già lavorato: un appartamento finito, uno fatto in parte, un assente, uno a metà, più un cantiere chiuso da controllare in ufficio. Cancella le tue prove.</p>' +
         '<button class="tasto leggero" id="ricomincia">Ricomincia la demo da capo</button>',
       dopo: function () {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-tema]"), function (b) {
+          b.onclick = function () {
+            try { localStorage.setItem("sbroglio-tema", b.getAttribute("data-tema")); } catch (e) {}
+            applicaTema(b.getAttribute("data-tema")); disegna();
+          };
+        });
         document.getElementById("esempio").onclick = async function () {
           S = window.datiDemo(); window.datiEsempio(S); S.cantieri.forEach(assegnaOrari);
           await svuotaFile(); await salva(); vai("#/tecnico");
@@ -874,6 +915,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 22;
     doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+    logoNelPdf(doc);
     doc.text("Verbale di passaggio", 20, y); y += 7;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10);
     doc.text(A.nome + " · documento generato con Sbroglio (demo)", 20, y); y += 12;
@@ -1384,6 +1426,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 26;
     doc.setFont("helvetica", "bold"); doc.setFontSize(24);
+    logoNelPdf(doc);
     doc.text("Intervento sui termosifoni", 20, y); y += 11;
     doc.setFontSize(13); doc.text(c.nome + ", " + c.indirizzo, 20, y); y += 9;
     doc.setFont("helvetica", "normal"); doc.setFontSize(12);

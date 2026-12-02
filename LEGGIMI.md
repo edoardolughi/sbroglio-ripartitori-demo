@@ -30,6 +30,8 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 
 **Aspetto (Bagnolino, 02/12/2026):** tema chiaro (al sole il nero fa da specchio), un solo tasto pieno per schermata, tasti per i guanti (64/56/48 px), stati con icona + parola + colore. Lettore e firma restano scuri.
 
+**Aspetto dell'azienda (02/12/2026):** di base l'app ha logo e blu di SEAR (dal loro sito, sear-sas.it) e il carattere Open Sans; il logo va anche su cartello, manleva e verbale. Dalla home si torna all'aspetto Sbroglio. Per un'altra azienda si cambia `tema` in `azienda.js` e il file in `marchio/`.
+
 **Per provarla:** dalla home, «Prova con lavori già a metà» crea un cantiere a metà (fatto, in parte, assente, in corso) e uno chiuso dal tecnico, pronto per l'ufficio. «Ricomincia la demo da capo» cancella tutto. Nell'app vera per SEAR al loro posto ci sarà la guida per i tecnici.
 
 **Senza rete:** stato, foto e PDF restano sul telefono (IndexedDB). Le librerie sono dentro l'app (`lib/`), quindi lettore e PDF funzionano anche al primo avvio in cantina. Il segnale in alto simula il lavoro senza rete.
@@ -48,6 +50,7 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 | Telefoni | Provata su iPhone e nel browser del Mac, **mai su Android**; con i guanti mai provata | Prova su un Android vero, con i guanti di SEAR |
 | Più telefoni | Si passano le copie a mano (.zip); se due tecnici toccano lo stesso appartamento vince l'ultima modifica, senza avviso di conflitto | Server con sincronizzazione |
 | Video della guida | Si vede solo con la rete (pesa 5,7 MB, non è salvato sul telefono) | Decidere se salvarlo per l'uso senza rete |
+| Logo di SEAR | Preso dal sito sear-sas.it (agenzia di rappresentanza); ❓ è lo stesso di SEAR Servizi Tecnici? Il deposito è pubblico: il logo si vede | Conferma e ok di SEAR, logo vettoriale |
 | Privacy | Dati inventati; nessuna informativa | Titolare e responsabile del trattamento, informativa, accettazione nella manleva |
 
 ## Da verificare con SEAR (segnato «DA VERIFICARE» in `azienda.js`)

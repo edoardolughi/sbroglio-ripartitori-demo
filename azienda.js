@@ -6,7 +6,16 @@
 window.AZIENDA = {
   nome: "SEAR Servizi Tecnici",
   sigla: "SEAR",
-  telefonoInquilini: "0542 670588",   // numero per gli inquilini, sul cartello (dato da Edo il 02/12/2026)
+  telefonoInquilini: "0542 670588",
+
+  // Aspetto per questa azienda (Edo, 02/12/2026): logo e blu presi dal sito di SEAR (sear-sas.it),
+  // carattere Open Sans come il loro sito. Nella demo si può tornare all'aspetto Sbroglio dalla home.
+  tema: {
+    nome: "sear",
+    logo: "marchio/sear-logo.png",
+    logoAlt: "SEAR · Sostenibile Ecologico Ambiente Risparmio",
+    logoProporzione: 491 / 229
+  },   // numero per gli inquilini, sul cartello (dato da Edo il 02/12/2026)
 
   // «Assente»: il tecnico non riesce a entrare in casa. Tutto l'appartamento va recuperato.
   motiviAssenza: [

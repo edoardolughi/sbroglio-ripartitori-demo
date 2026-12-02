@@ -1,3 +1,8 @@
+/* Open Sans dentro l'app (licenza OFL), così si vede anche senza rete: è il carattere del sito di SEAR. */
+@font-face { font-family: "Open Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("lib/open-sans/open-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Open Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("lib/open-sans/open-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Open Sans"; font-weight: 700; font-style: normal; font-display: swap; src: url("lib/open-sans/open-sans-latin-700-normal.woff2") format("woff2"); }
+
 /*
  * Sbroglio · app dei ripartitori (demo).
  * Colori del sito Sbroglio: nero, bianco caldo, un solo arancio per le azioni.
@@ -445,3 +450,37 @@ details.dettagli[open] > summary::after { content: "−"; }
   color-scheme: dark; color: var(--grafite);
 }
 .cartello { border: 1px solid var(--linea); }
+
+
+/* ═════ Tasto pieno: colore del marchio (Sbroglio: nero; SEAR: il blu del logo) ═════ */
+:root { --primario: var(--grafite); --su-primario: var(--carta); }
+.tasto.primario { background: var(--primario); border-color: var(--primario); color: var(--su-primario); }
+.credito { display: block; margin-top: 4px; }
+:root:not([data-tema="sear"]) .credito { display: none; }
+
+/* ═════ Aspetto SEAR (02/12/2026): logo e blu dal loro sito, Open Sans; regole di Bagnolino invariate ═════
+   Contrasti: testo 16,5:1 · grigio 7,2:1 · bordi dei controlli 4,3:1 · blu SEAR 9,0:1 sul fondo, bianco sul blu 9,7:1. */
+:root[data-tema="sear"] {
+  --carta: #f4f6f9;
+  --pannello: #ffffff;
+  --pannello-alto: #e6ebf2;
+  --grafite: #14171f;
+  --grigio: #4a5361;
+  --linea: rgba(20, 23, 31, 0.14);
+  --linea-forte: #6b7583;
+  --accento: #0a428a;          /* il blu del logo SEAR: segni, «prossimo», contorno del campo attivo */
+  --primario: #0a428a;
+  --su-primario: #ffffff;
+  --sans: "Open Sans", Arial, sans-serif;
+  --grazie: "Open Sans", Arial, sans-serif;
+}
+[data-tema="sear"] body { font-family: var(--sans); }
+[data-tema="sear"] .barra { background: rgba(255, 255, 255, 0.97); border-bottom: 4px solid #090a4f; }  /* la fascia blu notte del loro sito */
+[data-tema="sear"] .marchio img { display: block; height: 38px; width: auto; }
+[data-tema="sear"] .azienda, [data-tema="sear"] .per-azienda { display: none; }
+[data-tema="sear"] h1 { font-family: var(--sans); font-weight: 700; font-size: 28px; letter-spacing: -0.01em; line-height: 1.15; }
+[data-tema="sear"] .stato.prossimo { color: #ffffff; }
+[data-tema="sear"] .chip.scelto { background: var(--primario); border-color: var(--primario); color: #ffffff; }
+[data-tema="sear"] .barra-avanzamento span { background: var(--primario); }
+[data-tema="sear"] .segmenti span.fatto { background: var(--primario); }
+[data-tema="sear"] .segmenti span.ora { background: #2ea3f2; }  /* azzurro del sito: solo come segno, mai testo */
