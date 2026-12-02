@@ -1625,7 +1625,7 @@
         G.map(function (g, i) {
           return '<section class="guida" id="g' + i + '"><h2>' + (i + 1) + ' · ' + esc(g.titolo) + '</h2>' +
             (g.video ? '<figure class="video-guida"><video controls playsinline preload="none" poster="' + esc(g.video.copertina || "") + '" src="' + esc(g.video.file) + '"></video>' +
-              '<figcaption class="sotto">' + esc(g.video.titolo) + ' · serve la rete</figcaption></figure>' : '') +
+              '<figcaption class="sotto">' + esc(g.video.titolo) + '. Serve la rete per visualizzarlo.</figcaption></figure>' : '') +
             '<ol>' + g.passi.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join("") + '</ol></section>';
         }).join(""),
       dopo: function () {

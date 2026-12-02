@@ -340,7 +340,7 @@ await passo("DA RECUPERARE: assenti e in parte divisi per zona", async () => {
 });
 
 await passo("GUIDA: sezioni, tasto «Cambia» spiegato, video con copertina", async () => {
-  await page.goto(BASE + "#/guida"); await vedi("Guida per i tecnici"); await vedi("tocca «Cambia»");
+  await page.goto(BASE + "#/guida"); await vedi("Guida per i tecnici"); await vedi("tocca «Cambia»"); await vedi("Serve la rete per visualizzarlo");
   const v = page.locator(".video-guida video");
   await v.waitFor({ state: "visible" });
   const poster = await v.getAttribute("poster");
