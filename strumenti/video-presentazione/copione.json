@@ -1,0 +1,15 @@
+[
+  { "tipo": "logo", "titolo": "App dei ripartitori", "sotto": "Il lavoro in cantiere, dal telefono.", "durata": 3.0 },
+  { "tipo": "telefono", "immagine": "schermate/01-cantiere.png", "titolo": "Ogni cantiere,\nsul telefono.", "sotto": "Appartamenti, orari e strada a colpo d'occhio.", "durata": 3.4 },
+  { "tipo": "telefono", "immagine": "schermate/02-conteggio.png", "titolo": "Conta.", "sotto": "Prima di iniziare: quanti termosifoni ci sono in casa.", "durata": 3.0 },
+  { "tipo": "telefono", "immagine": "schermate/03-stanza-tipo.png", "titolo": "Rileva.", "sotto": "Stanza e tipo con un tocco.", "durata": 2.8 },
+  { "tipo": "telefono", "immagine": "schermate/04-misure-montaggio.png", "titolo": "Misura.", "sotto": "In millimetri. Il punto di montaggio lo calcola l'app.", "durata": 3.8, "zoom": "04-montaggio", "zoomForza": 1.55 },
+  { "tipo": "telefono", "immagine": "schermate/05-matricola-foto.png", "titolo": "Leggi.", "sotto": "La matricola dal codice a barre. Un numero sbagliato non passa.", "durata": 3.6, "zoom": "05-matricola", "zoomForza": 1.7 },
+  { "tipo": "telefono", "immagine": "schermate/05-matricola-foto.png", "titolo": "Fotografa.", "sotto": "Ogni termosifone, con la dima appoggiata.", "durata": 3.0, "zoom": "05-foto", "zoomForza": 1.45 },
+  { "tipo": "telefono", "immagine": "schermate/07-firma.png", "titolo": "Firma.", "sotto": "La manleva si firma col dito. Il PDF è pronto subito.", "durata": 3.2 },
+  { "tipo": "telefono", "immagine": "schermate/09-assente-verbale.png", "titolo": "Nessuno in casa?", "sotto": "Un tocco: ora e posizione finiscono nel verbale.", "durata": 3.6, "zoom": "09-verbale", "zoomForza": 1.45 },
+  { "tipo": "telefono", "immagine": "schermate/10-senza-rete.png", "titolo": "Anche senza rete.", "sotto": "In cantina si lavora lo stesso. Tutto resta salvato.", "durata": 3.2, "zoom": "10-rete", "zoomForza": 1.8 },
+  { "tipo": "telefono", "immagine": "schermate/11-ufficio.png", "titolo": "In ufficio,\nè già tutto pronto.", "sotto": "Ogni cantiere, passo per passo.", "durata": 3.2 },
+  { "tipo": "telefono", "immagine": "schermate/12-manda-tutto.png", "titolo": "Dritto in EQUO.", "sotto": "Il foglio per EQUO, la mail e l'Excel per l'amministratore.", "durata": 3.6, "zoom": "12-tabella", "zoomForza": 1.35 },
+  { "tipo": "chiusura", "titolo": "App dei ripartitori", "sotto": "con Sbroglio", "durata": 3.2 }
+]
