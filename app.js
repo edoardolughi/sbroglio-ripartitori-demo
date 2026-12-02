@@ -260,7 +260,7 @@
 
   // ───────── esportazione: foglio per EQUO e rilievo completo ─────────
   function fileEquo(c) {
-    return new File([Regole.xmlEquo(c, A)], Regole.nomeFile(c.nome) + "-ripartitori-per-EQUO.xml", { type: "text/xml" });
+    return new File([Regole.xmlEquo(c, A)], Regole.nomeDocumento(A.sigla, "Ripartitori per EQUO", c.nome) + ".xml", { type: "text/xml" });
   }
   function fileRilievo(c) {
     const copia = JSON.parse(JSON.stringify(c));
@@ -269,7 +269,7 @@
       if (a.manleva) delete a.manleva.firma;
     });
     const dati = { app: "Sbroglio · ripartitori (demo)", azienda: A.nome, esportatoIl: new Date().toISOString(), cantiere: copia };
-    return new File([JSON.stringify(dati, null, 2)], Regole.nomeFile(c.nome) + "-rilievo.json", { type: "application/json" });
+    return new File([JSON.stringify(dati, null, 2)], Regole.nomeDocumento(A.sigla, "Rilievo", c.nome) + ".json", { type: "application/json" });
   }
   // Sul telefono si apre il menu «Condividi» (mail, WhatsApp, Drive); dove non c'è, il file si scarica.
   async function condividiOScarica(file, esito) {
@@ -317,7 +317,7 @@
       if (blob) zip.file(f.cartella + "/" + f.id + f.est, blob); else mancanti++;
     }
     const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-    return { file: new File([blob], Regole.nomeFile(c.nome) + "-copia-" + oggi() + ".zip", { type: "application/zip" }), mancanti: mancanti };
+    return { file: new File([blob], Regole.nomeDocumento(A.sigla, "Copia cantiere", c.nome, oggi()) + ".zip", { type: "application/zip" }), mancanti: mancanti };
   }
   // Due tocchi: «Prepara» crea lo zip (ci vuole qualche secondo), «Manda» lo condivide. Il telefono
   // apre il menu Condividi solo se il tocco è appena avvenuto, per questo non si fa tutto in un tocco.
@@ -511,6 +511,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 20;
     doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+    doc.setProperties({ title: Regole.nomeDocumento(A.sigla, "Manleva", c.nome), author: A.nome, creator: "Sbroglio" });
     logoNelPdf(doc);
     doc.text("Dichiarazione di fine intervento", 20, y); y += 8;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10);
@@ -550,7 +551,7 @@
   // (niente attese dopo il tocco). Per questo il file si prepara appena si apre la schermata e il tasto
   // «Apri» è un link vero; «Condividi o stampa» apre il menu del telefono (anteprima, Salva su File, Stampa).
   function tastiFile(prefisso, cosa) {
-    return '<div class="tasti-due"><a class="tasto" id="' + prefisso + '-apri" aria-disabled="true">Apri ' + cosa + '</a>' +
+    return '<div class="tasti-due"><a class="tasto" id="' + prefisso + '-apri" aria-disabled="true">Scarica ' + cosa + '</a>' +
       '<button class="tasto" type="button" id="' + prefisso + '-condividi" disabled>Condividi o stampa</button></div>' +
       '<p class="sotto" id="' + prefisso + '-esito" aria-live="polite"></p>';
   }
@@ -560,6 +561,7 @@
     leggiFile(fileId).then(function (blob) {
       if (!blob) { apri.textContent = "File non trovato"; return; }
       apri.href = URL.createObjectURL(blob); apri.target = "_blank"; apri.rel = "noopener";
+      apri.download = nomeFile;   // senza, il telefono lo chiama «unknown.pdf»
       apri.removeAttribute("aria-disabled");
       const file = new File([blob], nomeFile, { type: blob.type || "application/pdf" });
       cond.disabled = false;
@@ -573,10 +575,15 @@
     Array.prototype.forEach.call(document.querySelectorAll(selettore), function (el) {
       const id = el.getAttribute(attributo);
       if (!id) return;
-      leggiFile(id).then(function (blob) { if (blob) { el.href = URL.createObjectURL(blob); el.target = "_blank"; el.rel = "noopener"; } });
+      leggiFile(id).then(function (blob) {
+        if (!blob) return;
+        el.href = URL.createObjectURL(blob); el.target = "_blank"; el.rel = "noopener";
+        if (el.getAttribute("data-nome")) el.download = el.getAttribute("data-nome");
+      });
     });
   }
-  function nomePdf(c, a, cosa) { return Regole.nomeFile(c.nome + " interno " + a.interno + " " + cosa) + ".pdf"; }
+  // Nomi dei PDF da mandare: «SEAR - Manleva - Condominio Le Querce - Int. 1.pdf» (non «unknown.pdf»).
+  function nomePdf(c, a, cosa) { return Regole.nomeDocumento(A.sigla, cosa, c.nome, "Int. " + a.interno) + ".pdf"; }
 
 
   // ═════════ SCHERMATE ═════════
@@ -866,8 +873,8 @@
         $("note").onchange = function () { a.note = this.value; segnaDaInviare(a); salva(); };
         if ($("riconta")) $("riconta").onclick = function () { a.contati = null; a.finitoPrima = false; salva(); disegna(); };
         if ($("finito-prima")) $("finito-prima").onclick = function () { a.finitoPrima = true; salva(); disegna(); $("errore-fine") && $("errore-fine").scrollIntoView({ block: "center" }); };
-        if (a.manleva) collegaTastiFile("manleva", a.manleva.pdfId, nomePdf(c, a, "manleva"));
-        if (a.assenza) collegaTastiFile("verbale", a.assenza.verbaleId, nomePdf(c, a, "verbale di passaggio"));
+        if (a.manleva) collegaTastiFile("manleva", a.manleva.pdfId, nomePdf(c, a, "Manleva"));
+        if (a.assenza) collegaTastiFile("verbale", a.assenza.verbaleId, nomePdf(c, a, "Verbale di passaggio"));
         if ($("nota-conti")) $("nota-conti").onchange = function () { a.notaConti = this.value.trim(); salva(); };
         if ($("chiesto")) $("chiesto").onchange = function () { a.chiestoInquilino = this.checked; salva(); };
         function controllaFine() {
@@ -964,6 +971,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 22;
     doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+    doc.setProperties({ title: Regole.nomeDocumento(A.sigla, "Verbale di passaggio", c.nome), author: A.nome, creator: "Sbroglio" });
     logoNelPdf(doc);
     doc.text("Verbale di passaggio", 20, y); y += 7;
     doc.setFont("helvetica", "normal"); doc.setFontSize(10);
@@ -1329,7 +1337,7 @@
       '</dl></div>';
     if (t.length) {
       html += '<h2>Termosifoni (' + t.length + ')</h2><ul class="lista">' + t.map(function (x, i) {
-        return '<li><a class="riga-foto" data-foto="' + esc(x.fotoId || "") + '">' +
+        return '<li><a class="riga-foto" data-foto="' + esc(x.fotoId || "") + '" data-nome="' + esc(Regole.nomeDocumento(A.sigla, "Foto", c.nome, "Int. " + a.interno, x.locale) + ".jpg") + '">' +
           (x.mini ? '<img class="miniatura" src="' + x.mini + '" alt="Foto">' : '<span class="miniatura vuota">' + (i + 1) + '</span>') +
           '<span class="orario"><strong class="chiaro">' + esc(x.locale) + '</strong> · ' + esc(Regole.descrizione(x, A.tipiTermosifone)) + '<br>' +
           esc(misureMm(x)) + ' · ' + esc(x.matricola) + (x.letturaMatricola === "a mano" ? " (a mano)" : "") + (x.conSonda ? " · con sonda" : "") +
@@ -1352,8 +1360,8 @@
       html: html,
       dopo: function () {
         preparaLinkFile("[data-foto]", "data-foto");
-        if (a.manleva) collegaTastiFile("manleva", a.manleva.pdfId, nomePdf(c, a, "manleva"));
-        if (a.assenza) collegaTastiFile("verbale", a.assenza.verbaleId, nomePdf(c, a, "verbale di passaggio"));
+        if (a.manleva) collegaTastiFile("manleva", a.manleva.pdfId, nomePdf(c, a, "Manleva"));
+        if (a.assenza) collegaTastiFile("verbale", a.assenza.verbaleId, nomePdf(c, a, "Verbale di passaggio"));
       }
     };
   }
@@ -1399,11 +1407,11 @@
       '<h2>2 · Mail all\'amministratore</h2><iframe class="anteprima-mail" id="mail-amm" title="Anteprima della mail all\'amministratore"></iframe>' +
       '<h2>3 · Manleve agli inquilini (' + firmati.length + ')</h2>' +
       (firmati.length ? '<ul class="lista">' + firmati.map(function (a) {
-        return '<li><a data-pdf="' + esc(a.manleva.pdfId || "") + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">' + esc(a.manleva.nome) + '<br>' + esc(a.mailInquilino || "nessuna mail: da stampare") + '</span><span class="stato">' + (a.manleva.pdfId ? "PDF" : "senza PDF") + '</span></a></li>';
+        return '<li><a data-pdf="' + esc(a.manleva.pdfId || "") + '" data-nome="' + esc(nomePdf(c, a, "Manleva")) + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">' + esc(a.manleva.nome) + '<br>' + esc(a.mailInquilino || "nessuna mail: da stampare") + '</span><span class="stato">' + (a.manleva.pdfId ? "PDF" : "senza PDF") + '</span></a></li>';
       }).join("") + '</ul>' : '<p class="sotto">Nessuna manleva firmata.</p>') +
       '<h2>4 · Verbali di passaggio degli assenti (' + assenti.length + ')</h2>' +
       (assenti.length ? '<ul class="lista">' + assenti.map(function (a) {
-        return '<li><a data-pdf="' + esc(a.assenza.verbaleId || "") + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">' + esc(a.motivo) + '<br>passati il ' + esc(a.assenza.quando) + '</span><span class="stato">' + (a.assenza.verbaleId ? "PDF" : "senza PDF") + '</span></a></li>';
+        return '<li><a data-pdf="' + esc(a.assenza.verbaleId || "") + '" data-nome="' + esc(nomePdf(c, a, "Verbale di passaggio")) + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">' + esc(a.motivo) + '<br>passati il ' + esc(a.assenza.quando) + '</span><span class="stato">' + (a.assenza.verbaleId ? "PDF" : "senza PDF") + '</span></a></li>';
       }).join("") + '</ul>' : '<p class="sotto">Nessun assente.</p>') +
       (c.stato === "controllato" ? '<button class="tasto primario" id="conferma-invio">Conferma: manda tutto</button>' : "");
     return {
@@ -1411,7 +1419,7 @@
       dopo: function () {
         document.getElementById("mail-amm").srcdoc = mailAmministratore(c);
         document.getElementById("excel-amm").onclick = function () {
-          condividiOScarica(new File([Regole.xmlAmministratore(c, A)], Regole.nomeFile(c.nome) + "-riepilogo-amministratore.xml", { type: "text/xml" }),
+          condividiOScarica(new File([Regole.xmlAmministratore(c, A)], Regole.nomeDocumento(A.sigla, "Riepilogo per l'amministratore", c.nome) + ".xml", { type: "text/xml" }),
             function (t) { document.getElementById("esito-excel").textContent = t; });
         };
         collegaEsporta(c);
@@ -1463,7 +1471,7 @@
         document.getElementById("pdf-cartello").onclick = function () {
           const pdf = creaPdfCartello(c, ordinati);
           if (!pdf) return;
-          condividiOScarica(new File([pdf], Regole.nomeFile(c.nome + " cartello") + ".pdf", { type: "application/pdf" }),
+          condividiOScarica(new File([pdf], Regole.nomeDocumento(A.sigla, "Cartello orari", c.nome) + ".pdf", { type: "application/pdf" }),
             function (t) { document.getElementById("esito-cartello").textContent = t; });
         };
       }
@@ -1476,6 +1484,7 @@
     const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     let y = 26;
     doc.setFont("helvetica", "bold"); doc.setFontSize(24);
+    doc.setProperties({ title: Regole.nomeDocumento(A.sigla, "Cartello orari", c.nome), author: A.nome, creator: "Sbroglio" });
     logoNelPdf(doc);
     doc.text("Intervento sui termosifoni", 20, y); y += 11;
     doc.setFontSize(13); doc.text(c.nome + ", " + c.indirizzo, 20, y); y += 9;

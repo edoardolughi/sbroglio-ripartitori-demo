@@ -3,14 +3,14 @@
  * così l'app si apre e funziona anche in cantina senza rete.
  * Cambiare VERSIONE a ogni pubblicazione, così i telefoni prendono i file nuovi.
  */
-const VERSIONE = "ripartitori-demo-13";
+const VERSIONE = "ripartitori-demo-14";
 const FILE_APP = [
   "./",
   "index.html",
-  "stile.css?v=13",
-  "app.js?v=13",
-  "regole.js?v=13",
-  "azienda.js?v=13",
+  "stile.css?v=14",
+  "app.js?v=14",
+  "regole.js?v=14",
+  "azienda.js?v=14",
   "lib/zxing-0.20.0.min.js",
   "lib/jspdf-2.5.1.umd.min.js",
   "lib/jszip-3.10.1.min.js",
@@ -19,8 +19,8 @@ const FILE_APP = [
   "lib/open-sans/open-sans-latin-700-normal.woff2",
   "marchio/sear-logo.png",
   "guida/rilevare-un-termosifone.jpg",
-  "dati-demo.js?v=13",
-  "guida.js?v=13",
+  "dati-demo.js?v=14",
+  "guida.js?v=14",
   "manifest.webmanifest",
   "icona.svg",
   "icona-180.png",

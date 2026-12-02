@@ -351,6 +351,14 @@
       INTESTAZIONE_AMMINISTRATORE, righe.concat([["", "", "", "", "Totale", tot, "", ""]]));
   }
 
+  // Nome di documento da mandare: leggibile e con l'azienda davanti, es.
+  // «SEAR - Verbale di passaggio - Condominio Le Querce - Int. 6». Toglie solo i caratteri vietati nei nomi di file.
+  function nomeDocumento() {
+    return Array.prototype.slice.call(arguments).map(function (x) {
+      return String(x == null ? "" : x).replace(/[\/\\:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+    }).filter(Boolean).join(" - ") || "Documento";
+  }
+
   // Nome di file pulito: «Condominio Le Querce» → «condominio-le-querce».
   function nomeFile(t) {
     return String(t || "rilievo").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -373,6 +381,7 @@
     totaliEquo: totaliEquo,
     xmlEquo: xmlEquo,
     nomeFile: nomeFile,
+    nomeDocumento: nomeDocumento,
     generaInterni: generaInterni,
     leggiElencoIncollato: leggiElencoIncollato,
     leggiFoglioEquo: leggiFoglioEquo,

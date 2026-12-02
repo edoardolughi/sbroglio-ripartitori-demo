@@ -205,6 +205,8 @@ await passo("fine appartamento: casella dell'inquilino, firma col dito, PDF dell
   await vedi("Firmata da Anna Inquilina");
   await page.waitForFunction(() => (document.getElementById("manleva-apri") || {}).href?.startsWith("blob:"), null, { timeout: 5000 });
   if (await page.locator("#manleva-condividi").isDisabled()) throw new Error("«Condividi o stampa» spento");
+  const nomeManleva = await page.locator("#manleva-apri").getAttribute("download");
+  if (nomeManleva !== "SEAR - Manleva - Condominio Le Querce - Int. 1.pdf") throw new Error("nome del PDF della manleva: " + nomeManleva);
   await page.goBack();
 });
 
@@ -267,6 +269,7 @@ await passo("COPIA DI SICUREZZA: «Prepara la copia» e «Manda la copia» danno
   await tocca("Prepara la copia"); await vedi("Pronta:");
   copia = await scaricato(() => tocca("Manda la copia"));
   if (!copia.endsWith(".zip") || fs.statSync(copia).size < 1000) throw new Error("copia vuota");
+  if (!path.basename(copia).startsWith("SEAR - Copia cantiere - Condominio Le Querce")) throw new Error("nome della copia: " + path.basename(copia));
 });
 
 await passo("foglio per EQUO e rilievo completo si scaricano", async () => {
@@ -331,7 +334,9 @@ await passo("UFFICIO: scheda dell'appartamento in sola lettura, controllato, Man
   if (!amm.includes("Riepilogo")) throw new Error("Excel amministratore vuoto");
   await tocca("Conferma: manda tutto"); await vedi("Passo 6 di 7");
   await tocca("Cartello per il condominio"); await vedi("0542 670588");
-  const pdf = fs.readFileSync(await scaricato(() => tocca("PDF del cartello da stampare")));
+  const fileCartello = await scaricato(() => tocca("PDF del cartello da stampare"));
+  if (path.basename(fileCartello) !== "SEAR - Cartello orari - Condominio Il Gelso (esempio).pdf") throw new Error("nome del cartello: " + path.basename(fileCartello));
+  const pdf = fs.readFileSync(fileCartello);
   if (pdf.subarray(0, 4).toString() !== "%PDF") throw new Error("il cartello non è un PDF");
 });
 

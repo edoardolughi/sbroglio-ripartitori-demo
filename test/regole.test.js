@@ -287,3 +287,9 @@ test("Excel per l'amministratore: una riga per appartamento, totale e XML valido
   const f = path.join(os.tmpdir(), "prova-amm-" + process.pid + ".xml");
   fs.writeFileSync(f, xml); cp.execFileSync("xmllint", ["--noout", f]); fs.unlinkSync(f);
 });
+
+test("nomi dei documenti da mandare: azienda davanti, leggibili, senza caratteri vietati", () => {
+  assert.equal(R.nomeDocumento("SEAR", "Verbale di passaggio", "Condominio Le Querce", "Int. 6"), "SEAR - Verbale di passaggio - Condominio Le Querce - Int. 6");
+  assert.equal(R.nomeDocumento("SEAR", "Manleva", "Via Roma 3/A: scala B", ""), "SEAR - Manleva - Via Roma 3 A scala B");
+  assert.equal(R.nomeDocumento(), "Documento");
+});
