@@ -25,7 +25,7 @@ let arancio = CGColor(red: 1, green: 90/255, blue: 31/255, alpha: 1)
 let scrittore = try AVAssetWriter(outputURL: uscita, fileType: .mp4)
 let ingresso = AVAssetWriterInput(mediaType: .video, outputSettings: [
   AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: L, AVVideoHeightKey: H,
-  AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 2_500_000]])
+  AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 1_200_000]])
 let adattatore = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: ingresso, sourcePixelBufferAttributes: [
   kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB, kCVPixelBufferWidthKey as String: L, kCVPixelBufferHeightKey as String: H])
 scrittore.add(ingresso)

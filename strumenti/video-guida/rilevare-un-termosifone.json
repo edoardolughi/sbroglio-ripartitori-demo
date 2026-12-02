@@ -1,0 +1,12 @@
+[
+ {"immagine": null, "testo": "Rilevare un termosifone", "durata": 2.5},
+ {"immagine": "strumenti/video-guida/schermate/1-conteggio.jpg", "passo": "Prima di iniziare", "testo": "Conta i termosifoni di casa, anche bagni e cantina", "durata": 5.0, "evidenzia": {"x": 32, "y": 524, "w": 686, "h": 628}},
+ {"immagine": "strumenti/video-guida/schermate/2-stanza.jpg", "passo": "1 · Stanza", "testo": "Tocca la stanza giusta", "durata": 4.0, "evidenzia": {"x": 22.4, "y": 395.9, "w": 480.2, "h": 475.4}},
+ {"immagine": "strumenti/video-guida/schermate/3-tipo-misure-montaggio.jpg", "passo": "2 · Tipo", "testo": "Scegli il tipo di termosifone", "durata": 3.5, "evidenzia": {"x": 22.4, "y": 167.8, "w": 480.2, "h": 78.4}},
+ {"immagine": "strumenti/video-guida/schermate/3-tipo-misure-montaggio.jpg", "passo": "3 · Misure", "testo": "Altezza, larghezza e profondità in millimetri", "durata": 5.0, "evidenzia": {"x": 22.4, "y": 323.3, "w": 480.2, "h": 278.3}},
+ {"immagine": "strumenti/video-guida/schermate/3-tipo-misure-montaggio.jpg", "passo": "4 · Montaggio", "testo": "Cerca il numero sulla dima e monta il ripartitore lì", "durata": 5.5, "evidenzia": {"x": 22.4, "y": 691.6, "w": 480.2, "h": 316.4}},
+ {"immagine": "strumenti/video-guida/schermate/4-matricola-foto.jpg", "passo": "5 · Matricola", "testo": "«Leggi»: telefono di fronte al codice a barre", "durata": 5.0, "evidenzia": {"x": 22.4, "y": 209.8, "w": 480.2, "h": 132.7}},
+ {"immagine": "strumenti/video-guida/schermate/4-matricola-foto.jpg", "passo": "6 · Foto", "testo": "Tutto il termosifone, con la dima appoggiata", "durata": 4.5, "evidenzia": {"x": 22.4, "y": 433.6, "w": 480.2, "h": 467.3}},
+ {"immagine": "strumenti/video-guida/schermate/5-lista.jpg", "passo": "Salva", "testo": "Il conto sale: avanti con il prossimo", "durata": 4.5, "evidenzia": {"x": 22.4, "y": 374.9, "w": 480.2, "h": 357.0}},
+ {"immagine": null, "testo": "Quando i conti tornano, fai firmare la manleva", "durata": 3.5}
+]

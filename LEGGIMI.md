@@ -24,6 +24,12 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 
 **File su iPhone:** PDF e foto si aprono con link già pronti e con «Condividi o stampa» (menu del telefono: anteprima, Salva su File, Stampa). Il cartello è un PDF, perché la stampa del browser non funziona nelle app installate su iPhone.
 
+**Più tecnici e copie di sicurezza:** «Prepara la copia» crea un .zip con tutto il cantiere (dati, foto, manleve, verbali, foglio EQUO, Excel). L'ufficio la manda ai tecnici per dare il cantiere; i tecnici la rimandano a fine giornata; «Ricevi un cantiere o un rilievo» la importa e unisce appartamento per appartamento (vince la modifica più recente). Funziona senza server.
+
+**Altro:** nome del tecnico sul telefono (va su manleva, verbale, rilievo); tempi veri per appartamento e tempo medio in ufficio; Excel di riepilogo per l'amministratore; **guida per i tecnici** con un video pilota (`guida/`, rifatto con `strumenti/video-guida.swift` e la scaletta in `strumenti/video-guida/`).
+
+**Aspetto (Bagnolino, 02/12/2026):** tema chiaro (al sole il nero fa da specchio), un solo tasto pieno per schermata, tasti per i guanti (64/56/48 px), stati con icona + parola + colore. Lettore e firma restano scuri.
+
 **Per provarla:** dalla home, «Prova con lavori già a metà» crea un cantiere a metà (fatto, in parte, assente, in corso) e uno chiuso dal tecnico, pronto per l'ufficio. «Ricomincia la demo da capo» cancella tutto. Nell'app vera per SEAR al loro posto ci sarà la guida per i tecnici.
 
 **Senza rete:** stato, foto e PDF restano sul telefono (IndexedDB). Le librerie sono dentro l'app (`lib/`), quindi lettore e PDF funzionano anche al primo avvio in cantina. Il segnale in alto simula il lavoro senza rete.
@@ -39,7 +45,9 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 | EQUO | Il foglio esce nel formato di EQUO, ma **non entra in EQUO da solo** | Risposta di Matilde: EQUO importa da Excel? |
 | Wondel | Non collegato (solo lo stato «in Wondel») | Video di Matilde sul giro di Wondel |
 | Testi | Manleva **provvisoria**, tipi di termosifone in parte provvisori | Testo verificato da SEAR; nomi dei 15 tipi da EQUO |
-| Telefoni | Provata su iPhone e nel browser del Mac, **mai su Android** | Prova su un Android vero |
+| Telefoni | Provata su iPhone e nel browser del Mac, **mai su Android**; con i guanti mai provata | Prova su un Android vero, con i guanti di SEAR |
+| Più telefoni | Si passano le copie a mano (.zip); se due tecnici toccano lo stesso appartamento vince l'ultima modifica, senza avviso di conflitto | Server con sincronizzazione |
+| Video della guida | Si vede solo con la rete (pesa 5,7 MB, non è salvato sul telefono) | Decidere se salvarlo per l'uso senza rete |
 | Privacy | Dati inventati; nessuna informativa | Titolare e responsabile del trattamento, informativa, accettazione nella manleva |
 
 ## Da verificare con SEAR (segnato «DA VERIFICARE» in `azienda.js`)
@@ -55,7 +63,8 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 - `azienda.js`: impostazioni dell'azienda (per un'altra azienda si cambia solo questo).
 - `dati-demo.js`: dati finti.
 - `app.js`: le schermate.
-- `lib/`: ZXing 0.20.0 (codici a barre) e jsPDF 2.5.1, copie dei file ufficiali.
+- `lib/`: ZXing 0.20.0 (codici a barre), jsPDF 2.5.1 (PDF), JSZip 3.10.1 (copie .zip), copie dei file ufficiali. Versioni controllate da Gulliver (`_SISTEMA/librerie-progetti.md` di Sugobot).
+- `guida.js`: testi della guida per i tecnici; `guida/`: video.
 - `sw.js`: lavoro senza rete. **A ogni pubblicazione** cambiare `VERSIONE` qui e `?v=` in `index.html`.
 
 ## Prossime tappe
