@@ -62,7 +62,8 @@ L'app raccoglie quello che oggi la Pina scrive a mano in EQUO, nello stesso form
 
 ## File
 - `regole.js`: le regole del rilievo (matricola, misure, montaggio, foglio per EQUO). Funzioni pure, provate dai test.
-- `test/regole.test.js`: prove automatiche. **Prima di ogni pubblicazione:** `npm test` (oppure `node --test`): devono passare tutte.
+- `test/regole.test.js`: prove automatiche delle regole (`npm test`).
+- `test/collaudo.mjs`: **collaudo di tutta l'app nel motore di Safari (WebKit) alla misura di un iPhone**, 26 passi che toccano i tasti veri come un tecnico (`npm run collaudo`). La prima volta: `npm install` e `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install webkit` (se l'installazione si blocca nello scompattare, si scompatta a mano lo zip scaricato in `node_modules/playwright-core/.local-browsers/webkit-<numero>/`). **Prima di ogni pubblicazione devono passare `npm test` e `npm run collaudo`.** Se un passo fallisce, la schermata è in `test-risultati/`.
 - `azienda.js`: impostazioni dell'azienda (per un'altra azienda si cambia solo questo).
 - `dati-demo.js`: dati finti.
 - `app.js`: le schermate.

@@ -207,9 +207,26 @@
       }
       invioInCorso = false;
       salva();
-      if (/^#\/cantiere\//.test(location.hash)) disegna();
+      aggiornaInviiInPagina();
     }, 500);
   }, 800);
+  // Dopo un invio non si ridisegna la pagina (un tocco o un riquadro aperto andrebbero persi):
+  // si tolgono solo le scritte «da inviare» e si sblocca «Chiudi il cantiere» se è il caso.
+  function aggiornaInviiInPagina() {
+    const m = /^#\/cantiere\/([^/]+)/.exec(location.hash);
+    const c = m && cantiere(m[1]);
+    if (!c) return;
+    c.appartamenti.forEach(function (a) {
+      if (a.daInviare) return;
+      const el = vista.querySelector('[data-inviare="' + a.id + '"]');
+      if (el) el.remove();
+    });
+    const resto = c.appartamenti.filter(function (a) { return a.daInviare; }).length;
+    const av = document.getElementById("avviso-invio");
+    if (av && !resto) av.remove();
+    const ch = document.getElementById("chiudi");
+    if (ch && !resto && !contaStati(c)["da fare"]) ch.disabled = false;
+  }
   window.addEventListener("online", aggiornaRete);
   window.addEventListener("offline", aggiornaRete);
   tastoRete.addEventListener("click", function () {
@@ -334,7 +351,7 @@
         '<a class="indietro" href="javascript:history.back()">' + FRECCIA + 'Indietro</a><h1>Ricevi un cantiere o un rilievo</h1>' +
         '<p class="sotto">Scegli la copia (.zip) arrivata per WhatsApp, mail o Drive. Se il cantiere è già su questo telefono, l\'app unisce appartamento per appartamento: vince la versione modificata per ultima. Niente viene cancellato.</p>' +
         '<label class="tasto primario" for="file-copia">Scegli la copia</label>' +
-        '<input id="file-copia" type="file" accept=".zip,application/zip,.json,application/json" hidden>' +
+        '<input id="file-copia" class="file-invisibile" type="file" accept=".zip,application/zip,.json,application/json">' +
         '<div id="esito-importa" aria-live="polite"></div>',
       dopo: function () {
         document.getElementById("file-copia").onchange = async function () {
@@ -448,7 +465,7 @@
       if (el) { el.hidden = false; el.textContent = "La fotocamera non si apre (" + (e && e.name ? e.name : "errore") + "). Controlla il permesso della fotocamera, oppure scrivi a mano."; }
     });
   }
-  function chiudiFoglio() { foglio.hidden = true; foglio.innerHTML = ""; }
+  function chiudiFoglio() { foglio.hidden = true; foglio.innerHTML = ""; foglio.classList.remove("chiaro"); }
 
   // ───────── firma col dito ─────────
   function apriFirma(titolo, quandoFirmato) {
@@ -575,16 +592,18 @@
         '<a class="tasto leggero" href="#/guida">Guida per i tecnici</a>' +
         '<h2>Demo</h2>' +
         '<p class="sotto">Tocca il segnale in alto a destra per provare il lavoro senza rete.</p>' +
-        (A.tema ? '<p class="sotto">Aspetto dell\'app:</p><div class="chips"><button type="button" class="chip' + (temaScelto() === A.tema.nome ? " scelto" : "") + '" data-tema="' + esc(A.tema.nome) + '">' + esc(A.sigla) + '</button>' +
-          '<button type="button" class="chip' + (temaScelto() !== A.tema.nome ? " scelto" : "") + '" data-tema="sbroglio">Sbroglio</button></div>' : '') +
+        (A.tema ? '<p class="sotto">Aspetto dell\'app:</p><div class="chips"><button type="button" class="chip' + (temaScelto() === A.tema.nome ? " scelto" : "") + '" data-scegli-tema="' + esc(A.tema.nome) + '">' + esc(A.sigla) + '</button>' +
+          '<button type="button" class="chip' + (temaScelto() !== A.tema.nome ? " scelto" : "") + '" data-scegli-tema="sbroglio">Sbroglio</button></div>' : '') +
         '<button class="tasto" id="esempio">Prova con lavori già a metà</button>' +
         '<p class="sotto">Riempie la demo con dati inventati, come se il tecnico avesse già lavorato: un appartamento finito, uno fatto in parte, un assente, uno a metà, più un cantiere chiuso da controllare in ufficio. Cancella le tue prove.</p>' +
         '<button class="tasto leggero" id="ricomincia">Ricomincia la demo da capo</button>',
       dopo: function () {
-        Array.prototype.forEach.call(document.querySelectorAll("[data-tema]"), function (b) {
+        // Attenzione: «data-tema» ce l'ha anche la pagina (<html>); i tasti hanno un segno tutto loro,
+        // altrimenti ogni tocco in qualunque punto ridisegnava la pagina (errore del 02/12, trovato dal collaudo).
+        Array.prototype.forEach.call(vista.querySelectorAll("button[data-scegli-tema]"), function (b) {
           b.onclick = function () {
-            try { localStorage.setItem("sbroglio-tema", b.getAttribute("data-tema")); } catch (e) {}
-            applicaTema(b.getAttribute("data-tema")); disegna();
+            try { localStorage.setItem("sbroglio-tema", b.getAttribute("data-scegli-tema")); } catch (e) {}
+            applicaTema(b.getAttribute("data-scegli-tema")); disegna();
           };
         });
         document.getElementById("esempio").onclick = async function () {
@@ -604,7 +623,7 @@
     if (!nomeTecnico() || location.hash === "#/tecnico/nome") {
       return {
         html: '<a class="indietro" href="#/">' + FRECCIA + 'Inizio</a><h1>Come ti chiami?</h1>' +
-          '<p class="sotto">Il tuo nome va su manleve, verbali e rilievi fatti da questo telefono. Si chiede una volta sola.</p>' +
+          '<p class="sotto">Il tuo nome va su manleve, verbali e rilievi fatti da questo telefono. Se il telefono passa a un collega, lui scrive il suo da «Non sei tu?».</p>' +
           '<label for="nome-tecnico">Nome e cognome</label><input id="nome-tecnico" autocomplete="name" value="' + esc(nomeTecnico()) + '">' +
           '<button class="tasto primario" id="salva-nome">Avanti</button>',
         dopo: function () {
@@ -623,7 +642,8 @@
     return {
       html:
         '<a class="indietro" href="#/">' + FRECCIA + 'Inizio</a><h1>I tuoi cantieri</h1>' +
-        '<p class="sotto">Sei ' + esc(nomeTecnico()) + ' · <a href="#/tecnico/nome" class="link-piano">cambia</a></p>' +
+        '<p class="chi-sei">Sei <strong>' + esc(nomeTecnico()) + '</strong></p>' +
+        '<a class="tasto-testo" href="#/tecnico/nome">Non sei ' + esc(nomeTecnico().split(" ")[0]) + '? Scrivi il tuo nome</a>' +
         (attivi.length ? attivi.map(function (c) {
           const n = contaStati(c), tot = c.appartamenti.length, fatti = tot - n["da fare"];
           return '<a class="scheda" href="#/cantiere/' + c.id + '">' +
@@ -660,7 +680,9 @@
       '<h1>' + esc(c.nome) + '</h1>' +
       '<p class="sotto">' + esc(c.indirizzo) + '</p>' +
       // Prima di arrivare servono lavoro, materiale e strada; in cantiere serve la lista: i dettagli si chiudono.
-      (c.stato === "confermato" ? '<div class="scheda">' + dettagli + '</div>' : '<details class="scheda dettagli"><summary>Dettagli del lavoro e strada</summary>' + dettagli + '</details>');
+      (c.stato === "confermato" ? '<div class="scheda">' + dettagli + '</div>'
+        : '<div class="scheda dettagli"><button type="button" class="apri-dettagli" id="apri-dettagli" aria-expanded="false" aria-controls="corpo-dettagli">Dettagli del lavoro e strada</button>' +
+          '<div id="corpo-dettagli" hidden>' + dettagli + '</div></div>');
 
     if (c.stato === "confermato") {
       html += '<button class="tasto primario" id="apri">Inizia il cantiere</button>';
@@ -681,7 +703,7 @@
           const eProssimo = prossimo && prossimo.id === a.id;
           return '<li' + (eProssimo ? ' class="prossimo"' : '') + '><a href="#/app/' + c.id + '/' + a.id + '">' +
             '<span class="grande">Int. ' + esc(a.interno) + '</span>' +
-            '<span class="orario">' + esc(nomePiano(a.piano)) + '<br>' + esc(a.orario) + (a.daInviare ? '<br><span class="da-inviare">da inviare</span>' : '') + '</span>' +
+            '<span class="orario">' + esc(nomePiano(a.piano)) + '<br>' + esc(a.orario) + (a.daInviare ? '<br><span class="da-inviare" data-inviare="' + a.id + '">da inviare</span>' : '') + '</span>' +
             (eProssimo ? '<span class="stato prossimo">prossimo</span>' : '<span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>') + '</a></li>';
         }).join("") + '</ul>';
     });
@@ -698,7 +720,7 @@
 
     if (c.stato === "in corso") {
       html += '<h2>Fine cantiere</h2>';
-      if (nInvio) html += '<p class="avviso">' + nInvio + ' appartamenti ancora da inviare. Il cantiere si chiude quando vedi «Tutto inviato».</p>';
+      if (nInvio) html += '<p class="avviso" id="avviso-invio">' + nInvio + ' appartamenti ancora da inviare. Il cantiere si chiude quando vedi «Tutto inviato».</p>';
       if (n["da fare"]) html += '<p class="sotto">' + n["da fare"] + ' appartamenti ancora da fare: segnali come assenti o finiscili prima di chiudere.</p>';
       html += '<button class="tasto primario" id="chiudi" ' + (nInvio || n["da fare"] ? "disabled" : "") + '>Chiudi il cantiere</button>';
     }
@@ -711,6 +733,13 @@
         if (ch) ch.onclick = function () { c.stato = "chiuso dal tecnico"; salva(); vai("#/tecnico"); };
         collegaEsporta(c);
         collegaCopia("copia", c);
+        // Tendina fatta con un tasto: quella standard (details) su Safari non risponde bene ai tocchi.
+        const ad = document.getElementById("apri-dettagli");
+        if (ad) ad.onclick = function () {
+          const aperta = ad.getAttribute("aria-expanded") === "true";
+          ad.setAttribute("aria-expanded", String(!aperta));
+          document.getElementById("corpo-dettagli").hidden = aperta;
+        };
         const ag = document.getElementById("agg-app");
         if (ag) ag.onclick = function () { document.getElementById("pannello-app").hidden = false; ag.hidden = true; document.getElementById("na-int").focus(); };
         const ok = document.getElementById("na-ok");
@@ -861,26 +890,46 @@
         if ($("assente")) $("assente").onclick = function () { chiediMotivo(a, "assente", function () { segnaAssente(c, a); }); };
         if ($("riapri")) $("riapri").onclick = function () {
           if (a.assenza && a.assenza.verbaleId) togliFile(a.assenza.verbaleId);
-          a.stato = "da fare"; a.motivo = ""; a.assenza = null; segnaDaInviare(a); salva(); disegna();
+          a.stato = "da fare"; a.motivo = ""; a.assenza = null; a.finitoPrima = false; a.finitoIl = null; segnaDaInviare(a); salva(); disegna();
         };
       }
     };
   }
 
   function chiediMotivo(a, tipo, poi) {
-    const box = document.getElementById("pannello-motivo");
-    box.innerHTML =
-      '<div class="scheda"><label for="motivo">' + (tipo === "assente" ? "Perché è assente?" : "Cosa manca?") + '</label>' +
-      '<select id="motivo">' + (tipo === "assente" ? A.motiviAssenza : A.motiviInParte).map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("") + '</select>' +
-      '<input id="motivo-altro" placeholder="Scrivi qui se serve (es. camera da letto chiusa)" style="margin-top:8px">' +
-      '<button class="tasto primario" id="motivo-ok">Conferma</button></div>';
-    box.scrollIntoView({ behavior: "smooth" });
-    document.getElementById("motivo-ok").onclick = function () {
-      const altro = document.getElementById("motivo-altro").value.trim();
-      a.motivo = document.getElementById("motivo").value + (altro ? ": " + altro : "");
+    const motivi = tipo === "assente" ? A.motiviAssenza : A.motiviInParte;
+    foglio.hidden = false;
+    foglio.classList.add("chiaro");
+    foglio.innerHTML =
+      '<h1>' + (tipo === "assente" ? "Perché è assente?" : "Cosa resta da fare?") + '</h1>' +
+      '<p class="sotto">Interno ' + esc(a.interno) + ' · tocca il motivo.</p>' +
+      '<div class="motivi">' + motivi.map(function (m, i) {
+        return '<button type="button" class="tasto" data-motivo="' + i + '">' + esc(m) + '</button>';
+      }).join("") + '</div>' +
+      '<div id="riga-altro" hidden><label for="motivo-altro">Scrivi il motivo</label>' +
+      '<input id="motivo-altro" placeholder="Es. camera da letto chiusa a chiave">' +
+      '<button type="button" class="tasto primario" id="motivo-ok">Conferma</button></div>' +
+      '<button type="button" class="tasto-testo" id="motivo-annulla">Annulla</button>';
+    function conferma(testo) {
+      a.motivo = testo;
+      chiudiFoglio();
       poi();
+    }
+    Array.prototype.forEach.call(foglio.querySelectorAll("[data-motivo]"), function (b) {
+      b.onclick = function () {
+        const m = motivi[+b.getAttribute("data-motivo")];
+        if (/^altro$/i.test(m)) { document.getElementById("riga-altro").hidden = false; document.getElementById("motivo-altro").focus(); return; }
+        conferma(m);
+      };
+    });
+    document.getElementById("motivo-ok").onclick = function () {
+      const t = document.getElementById("motivo-altro").value.trim();
+      if (!t) { document.getElementById("motivo-altro").focus(); return; }
+      conferma("Altro: " + t);
     };
+    document.getElementById("motivo-annulla").onclick = chiudiFoglio;
   }
+
 
   function segnaAssente(c, a) {
     a.stato = "assente";
@@ -1007,7 +1056,7 @@
 
       '<h2>6 · Foto</h2>' +
       '<label class="tasto" for="foto">' + (b.fotoId ? "Rifai la foto" : "Fai la foto") + '</label>' +
-      '<input id="foto" type="file" accept="image/*" capture="environment" hidden>' +
+      '<input id="foto" class="file-invisibile" type="file" accept="image/*" capture="environment">' +
       '<img class="foto-anteprima" id="anteprima" ' + (b.mini ? 'src="' + b.mini + '"' : "hidden") + ' alt="Foto del termosifone">' +
       '<p class="sotto">Tutto il termosifone, di fronte, con la dima appoggiata se ce l\'hai. Niente persone, documenti o altre stanze.</p>' +
 
@@ -1169,6 +1218,7 @@
       (a.notaConti ? '<p class="avviso">Conti: ' + esc(a.notaConti) + '</p>' : "") +
       (a.statoPrevisto === "in parte" ? '<p class="avviso">Fatto in parte: ' + esc(a.motivo) + '</p>' : "") + '</div>' +
       A.manleva.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") +
+      '<p class="sotto">Tecnico: <strong>' + esc(nomeTecnico() || "—") + '</strong> · <a class="link-piano" href="#/tecnico/nome">non sei tu?</a></p>' +
       '<label for="nome">Nome e cognome di chi firma</label><input id="nome" autocomplete="off">' +
       '<label for="mail">Mail per ricevere il PDF</label><input id="mail" type="email" inputmode="email" autocomplete="off" value="' + esc(a.mailInquilino) + '" placeholder="nome@esempio.it">' +
       '<p class="errore" id="errore" hidden></p>' +
@@ -1488,7 +1538,7 @@
       '<textarea id="nc-incolla" placeholder="A\t0\t1\tRossi\nA\t0\t2\tBianchi"></textarea>' +
       '<p class="sotto">Copia le colonne dall\'Excel dell\'amministratore e incollale qui. Va bene anche separato da ; o da virgole.</p></div>' +
       '<div id="modo-equo" hidden><p class="sotto">In EQUO apri il condominio, esporta la tabella dei ripartitori e scegli qui il file (.xml). Appartamenti, termosifoni, misure e matricole arrivano già pronti: il tecnico li controlla invece di riscriverli.</p>' +
-      '<label class="tasto" for="nc-file">Scegli il file di EQUO</label><input id="nc-file" type="file" accept=".xml,.xls,text/xml,application/xml,application/vnd.ms-excel" hidden></div>' +
+      '<label class="tasto" for="nc-file">Scegli il file di EQUO</label><input id="nc-file" class="file-invisibile" type="file" accept=".xml,.xls,text/xml,application/xml,application/vnd.ms-excel"></div>' +
       '<p class="esito-codice" id="nc-anteprima" aria-live="polite"></p>' +
       '<div class="errore" id="errore" hidden></div>' +
       '<button class="tasto primario" id="nc-crea">Crea il cantiere</button>';
@@ -1574,17 +1624,15 @@
         '<nav class="indice">' + G.map(function (g, i) { return '<a href="#/guida" data-va="g' + i + '">' + esc(g.titolo) + '</a>'; }).join("") + '</nav>' +
         G.map(function (g, i) {
           return '<section class="guida" id="g' + i + '"><h2>' + (i + 1) + ' · ' + esc(g.titolo) + '</h2>' +
-            (g.video ? '<figure class="video-guida" data-video="' + esc(g.video.file) + '" hidden><video controls playsinline preload="metadata" src="' + esc(g.video.file) + '"></video><figcaption class="sotto">' + esc(g.video.titolo) + '</figcaption></figure>' : '') +
+            (g.video ? '<figure class="video-guida"><video controls playsinline preload="none" poster="' + esc(g.video.copertina || "") + '" src="' + esc(g.video.file) + '"></video>' +
+              '<figcaption class="sotto">' + esc(g.video.titolo) + ' · serve la rete</figcaption></figure>' : '') +
             '<ol>' + g.passi.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join("") + '</ol></section>';
         }).join(""),
       dopo: function () {
         Array.prototype.forEach.call(document.querySelectorAll("[data-va]"), function (a) {
           a.onclick = function (e) { e.preventDefault(); document.getElementById(a.getAttribute("data-va")).scrollIntoView({ behavior: "smooth" }); };
         });
-        Array.prototype.forEach.call(document.querySelectorAll("[data-video]"), function (f) {
-          const v = f.querySelector("video");
-          v.addEventListener("loadedmetadata", function () { f.hidden = false; });
-        });
+
       }
     };
   }

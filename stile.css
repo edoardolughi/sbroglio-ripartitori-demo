@@ -371,9 +371,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--grafite); outlin
 .avanzamento strong { font-size: 34px; font-weight: 700; margin-right: 4px; font-variant-numeric: tabular-nums; }
 .lista li.prossimo { border-left: 4px solid var(--accento); padding-left: 10px; }
 .da-inviare { font-size: 15px; color: var(--grigio); }
-details.dettagli > summary { min-height: 56px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
-details.dettagli > summary::-webkit-details-marker { display: none; }
-details.dettagli > summary::after { content: "+"; margin-left: auto; font-size: 24px; font-weight: 400; }
+/* Tendina dei dettagli: un tasto vero (la tendina standard «details» su Safari non risponde bene ai tocchi) */
+.apri-dettagli { display: block; position: relative; width: 100%; min-height: 56px; margin: -16px 0; padding: 0 36px 0 0; background: none; border: 0;
+  font: inherit; font-weight: 600; color: var(--grafite); text-align: left; cursor: pointer; }
+.apri-dettagli::after { content: "+"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 24px; font-weight: 400; }
+.apri-dettagli[aria-expanded="true"] { margin-bottom: 4px; }
+.apri-dettagli[aria-expanded="true"]::after { content: "−"; }
 details.dettagli[open] > summary::after { content: "−"; }
 
 /* Stati: icona a cerchio (forma) + parola + colore */
@@ -444,7 +447,7 @@ details.dettagli[open] > summary::after { content: "−"; }
 .numero-dima, button.link, a.link-piano { color: var(--grafite); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* Il lettore e la firma restano scuri (fotocamera e foglio da firmare risaltano sul nero) */
-.foglio {
+.foglio:not(.chiaro) {
   --carta: #060606; --pannello: #141413; --pannello-alto: #1d1d1b; --grafite: #f2f0ea; --grigio: #a8a8a4;
   --linea: rgba(255, 255, 255, 0.14); --linea-forte: rgba(255, 255, 255, 0.4); --errore: #ff8a73;
   color-scheme: dark; color: var(--grafite);
@@ -484,3 +487,22 @@ details.dettagli[open] > summary::after { content: "−"; }
 [data-tema="sear"] .barra-avanzamento span { background: var(--primario); }
 [data-tema="sear"] .segmenti span.fatto { background: var(--primario); }
 [data-tema="sear"] .segmenti span.ora { background: #2ea3f2; }  /* azzurro del sito: solo come segno, mai testo */
+
+
+/* Campo file invisibile ma presente: su iPhone un campo nascosto del tutto non apre la scelta del file */
+.file-invisibile { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+
+/* Foglio chiaro (scelta del motivo): stessi colori della pagina, si scorre se i motivi sono tanti */
+.foglio.chiaro { background: var(--carta); color: var(--grafite); overflow-y: auto; }
+.motivi { display: grid; gap: 12px; margin: 12px 0 8px; }
+.motivi .tasto { margin: 0; justify-content: flex-start; text-align: left; min-height: 64px; font-size: 18px; }
+
+/* Chi usa il telefono */
+.chi-sei { font-size: 17px; margin: 6px 0 0; }
+
+/* Assente in rosso: salta all'occhio più di «in parte» (che resta ambra) */
+.stato.assente { color: var(--errore); border-color: var(--errore); }
+.stato.assente::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='none' stroke='%23b3261e' stroke-width='2'/%3E%3Cpath d='M4.5 8h7' stroke='%23b3261e' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+
+/* Video della guida: copertina sempre visibile */
+.video-guida video { display: block; aspect-ratio: 9 / 16; max-height: 70vh; margin: 0 auto; }

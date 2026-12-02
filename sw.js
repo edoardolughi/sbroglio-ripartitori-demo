@@ -3,14 +3,14 @@
  * così l'app si apre e funziona anche in cantina senza rete.
  * Cambiare VERSIONE a ogni pubblicazione, così i telefoni prendono i file nuovi.
  */
-const VERSIONE = "ripartitori-demo-11";
+const VERSIONE = "ripartitori-demo-12";
 const FILE_APP = [
   "./",
   "index.html",
-  "stile.css?v=11",
-  "app.js?v=11",
-  "regole.js?v=11",
-  "azienda.js?v=11",
+  "stile.css?v=12",
+  "app.js?v=12",
+  "regole.js?v=12",
+  "azienda.js?v=12",
   "lib/zxing-0.20.0.min.js",
   "lib/jspdf-2.5.1.umd.min.js",
   "lib/jszip-3.10.1.min.js",
@@ -18,8 +18,9 @@ const FILE_APP = [
   "lib/open-sans/open-sans-latin-600-normal.woff2",
   "lib/open-sans/open-sans-latin-700-normal.woff2",
   "marchio/sear-logo.png",
-  "dati-demo.js?v=11",
-  "guida.js?v=11",
+  "guida/rilevare-un-termosifone.jpg",
+  "dati-demo.js?v=12",
+  "guida.js?v=12",
   "manifest.webmanifest",
   "icona.svg",
   "icona-180.png",
@@ -42,6 +43,9 @@ self.addEventListener("activate", function (e) {
 // Prima la rete (così si vedono le modifiche), poi la copia sul telefono se la rete manca.
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
+  // Video: li lascia al browser. Safari li chiede a pezzi (Range) e non li riproduce se il magazziniere
+  // risponde con il file intero: per questo il video della guida su iPhone non partiva.
+  if (e.request.headers.has("range") || /\.mp4(\?|$)/.test(e.request.url)) return;
   e.respondWith(
     fetch(e.request).then(function (risposta) {
       if (risposta && (risposta.ok || risposta.type === "opaque")) {
