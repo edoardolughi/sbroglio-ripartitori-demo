@@ -1,0 +1,18 @@
+{
+  "battito": 0.534,
+  "primo": 0.279,
+  "scene": [
+    { "tipo": "logo", "battiti": 8, "fondo": "notte", "titolo": "App dei ripartitori", "sotto": "Il lavoro in cantiere, dal telefono." },
+    { "tipo": "telefono", "battiti": 8, "fondo": "chiaro", "sequenza": "cantiere", "titolo": "Ogni cantiere,\nsul telefono.", "sotto": "Appartamenti, orari e strada.", "entra": true, "inclina": [-34, 0], "inclinaX": [16, 0], "inclinaTempo": [0, 1.7], "scorriTempo": [1.9, 3.9] },
+    { "tipo": "telefono", "battiti": 4, "fondo": "blu", "sequenza": "conta", "titolo": "Conta.", "sotto": "Quanti termosifoni ci sono in casa.", "movimento": "indietro", "forza": 1.45, "da": 0.42, "a": 0.85 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "azzurro", "sequenza": "misura", "titolo": "Misura.", "sotto": "Il punto di montaggio lo calcola l'app.", "movimento": "avanti", "forza": 1.6, "da": 0.35, "a": 0.85 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "notte", "sequenza": "leggi", "titolo": "Leggi.", "sotto": "La matricola dal codice a barre.", "movimento": "indietro", "forza": 1.85, "da": 0.45, "a": 0.9 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "chiaro", "sequenza": "fotografa", "titolo": "Fotografa.", "sotto": "Con la dima appoggiata.", "movimento": "avanti", "forza": 1.5, "da": 0.3, "a": 0.85 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "blu", "sequenza": "firma", "titolo": "Firma.", "sotto": "Manleva col dito, PDF subito.", "inclina": [20, 9], "inclinaX": [7, 3] },
+    { "tipo": "telefono", "battiti": 4, "fondo": "bianco", "sequenza": "assente", "titolo": "Nessuno in casa?", "sotto": "Verbale con ora e posizione.", "movimento": "avanti", "forza": 1.45, "da": 0.5, "a": 0.92 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "azzurro", "sequenza": "rete", "titolo": "Anche senza rete.", "sotto": "In cantina si lavora lo stesso.", "movimento": "avanti", "forza": 1.9, "da": 0.3, "a": 0.85 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "notte", "sequenza": "ufficio", "titolo": "In ufficio,\ntutto pronto.", "sotto": "Ogni cantiere, passo per passo.", "movimento": "avanti", "forza": 1.4, "da": 0.3, "a": 0.85 },
+    { "tipo": "telefono", "battiti": 4, "fondo": "blu", "sequenza": "equo", "titolo": "Pronto per EQUO.", "sotto": "Foglio EQUO, mail ed Excel.", "inclina": [-16, -7], "inclinaX": [9, 4], "scorriTempo": [0.35, 1.9] },
+    { "tipo": "chiusura", "fondo": "notte", "titolo": "App dei ripartitori", "sotto": "" }
+  ]
+}
