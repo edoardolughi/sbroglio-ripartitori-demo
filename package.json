@@ -1,0 +1,8 @@
+{
+  "name": "sbroglio-ripartitori-demo",
+  "private": true,
+  "description": "Sbroglio · app dei ripartitori (demo con dati inventati)",
+  "scripts": {
+    "test": "node --test"
+  }
+}

@@ -1,12 +1,15 @@
 /*
- * Sbroglio · app dei ripartitori (demo del 26/11/2026).
+ * Sbroglio · app dei ripartitori (demo del 26/11/2026, rilievo dei termosifoni dal 02/12/2026).
  * Tutto resta sul telefono (IndexedDB). L'invio è simulato: nessun dato esce dal telefono.
- * Schermate: tecnico (cantieri, appartamenti, ripartitori, firma) e ufficio (controllo, Manda tutto, recuperi, cartello).
+ * Schermate: tecnico (cantieri, conteggio, rilievo dei termosifoni, matricole, firma) e ufficio (foglio per EQUO, Manda tutto, recuperi, cartello).
+ * Le regole (matricola, misure, montaggio, foglio per EQUO) stanno in regole.js e si provano con «node --test».
  */
 (function () {
   "use strict";
 
   const A = window.AZIENDA;
+  const Regole = window.Regole;          // regole del rilievo, provate con «node --test»
+  const matricolaValida = Regole.matricolaValida;
   const vista = document.getElementById("vista");
   const foglio = document.getElementById("foglio");
   const tastoRete = document.getElementById("rete");
@@ -19,8 +22,14 @@
   function db() {
     if (!dbPromessa) {
       dbPromessa = new Promise(function (ok, ko) {
-        const r = indexedDB.open("sbroglio-ripartitori", 1);
-        r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
+        // Versione 2: oltre allo stato c'è l'archivio «file» per foto e PDF, salvati come file veri
+        // e non come testo dentro lo stato (con 100 termosifoni lo stato resta leggero).
+        const r = indexedDB.open("sbroglio-ripartitori", 2);
+        r.onupgradeneeded = function () {
+          const d = r.result;
+          if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv");
+          if (!d.objectStoreNames.contains("file")) d.createObjectStore("file");
+        };
         r.onsuccess = function () { ok(r.result); };
         r.onerror = function () { ko(r.error); };
       });
@@ -49,6 +58,38 @@
     aggiornaRete();
   }
 
+  // Foto e PDF. Se IndexedDB manca (navigazione privata), restano in memoria finché la pagina è aperta.
+  const fileInMemoria = new Map();
+  function archivio(modo, azione) {
+    return db().then(function (d) {
+      return new Promise(function (ok) {
+        const tx = d.transaction("file", modo);
+        const q = azione(tx.objectStore("file"));
+        tx.oncomplete = function () { ok(q && q.result !== undefined ? q.result : null); };
+        tx.onerror = function () { ok(null); };
+      });
+    });
+  }
+  function salvaFile(id, blob) {
+    fileInMemoria.set(id, blob);
+    return archivio("readwrite", function (st) { return st.put(blob, id); }).catch(function () {});
+  }
+  function leggiFile(id) {
+    if (!id) return Promise.resolve(null);
+    return archivio("readonly", function (st) { return st.get(id); })
+      .then(function (b) { return b || fileInMemoria.get(id) || null; })
+      .catch(function () { return fileInMemoria.get(id) || null; });
+  }
+  function togliFile(id) {
+    if (!id) return Promise.resolve();
+    fileInMemoria.delete(id);
+    return archivio("readwrite", function (st) { return st.delete(id); }).catch(function () {});
+  }
+  function svuotaFile() {
+    fileInMemoria.clear();
+    return archivio("readwrite", function (st) { return st.clear(); }).catch(function () {});
+  }
+
   // ───────── aiuti ─────────
   function esc(t) {
     return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
@@ -63,30 +104,16 @@
   function nomePiano(p) { return p === 0 ? "piano terra" : "piano " + p; }
   function etichettaApp(a) { return "Interno " + a.interno + " · Scala " + a.scala + ", " + nomePiano(a.piano); }
   function classeStato(s) { return { "fatto": "fatto", "assente": "assente", "in parte": "in-parte" }[s] || ""; }
-  function volume(r) {
-    if (!A.calcolaVolume) return null;
-    const m = r.misure || {};
-    const v = (+m.altezza || 0) * (+m.larghezza || 0) * (+m.profondita || 0) / 1000;
-    return v > 0 ? Math.round(v * 10) / 10 : null;
-  }
-  function misureTesto(r) {
-    const m = r.misure || {};
-    const parti = A.campiTermosifone.map(function (f) { return m[f.id] ? m[f.id] : "?"; });
-    return parti.join(" × ") + " cm";
+  function misureMm(t) {
+    return [t.h, t.l, t.p].map(function (v) { return Regole.numero(v) || "?"; }).join(" × ") + " mm";
   }
   function contaStati(c) {
     const n = { "da fare": 0, "fatto": 0, "assente": 0, "in parte": 0, ripartitori: 0 };
-    c.appartamenti.forEach(function (a) { n[a.stato]++; n.ripartitori += a.ripartitori.length; });
+    // Un ripartitore per termosifone: i ripartitori sono i termosifoni rilevati.
+    c.appartamenti.forEach(function (a) { n[a.stato]++; n.ripartitori += (a.termosifoni || []).length; });
     return n;
   }
   function vai(h) { location.hash = h; }
-  // Matricola Perry: EAN-8, 8 cifre, l'ultima è di controllo (pesi 3-1-3-1-3-1-3).
-  function matricolaValida(t) {
-    if (!/^\d{8}$/.test(t)) return false;
-    let somma = 0;
-    for (let i = 0; i < 7; i++) somma += (+t[i]) * (i % 2 === 0 ? 3 : 1);
-    return (10 - somma % 10) % 10 === +t[7];
-  }
 
   // Orario per ogni interno: in ordine di scala, piano e interno, giorno per giorno.
   function assegnaOrari(c) {
@@ -155,17 +182,68 @@
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = function () {
-        const max = 1280;
-        const k = Math.min(1, max / Math.max(img.width, img.height));
-        const cv = document.createElement("canvas");
-        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        function tela(max) {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          return cv;
+        }
+        // 1600 px sul lato lungo: abbastanza dettaglio per misurare con la dima, circa 250 KB.
+        const grande = tela(1600), mini = tela(160).toDataURL("image/jpeg", 0.6);
         URL.revokeObjectURL(url);
-        ok(cv.toDataURL("image/jpeg", 0.72));
+        grande.toBlob(function (b) { if (b) ok({ blob: b, mini: mini }); else ko(new Error("foto non leggibile")); }, "image/jpeg", 0.75);
       };
       img.onerror = function () { URL.revokeObjectURL(url); ko(new Error("foto non leggibile")); };
       img.src = url;
     });
+  }
+
+  // ───────── esportazione: foglio per EQUO e rilievo completo ─────────
+  function fileEquo(c) {
+    return new File([Regole.xmlEquo(c, A)], Regole.nomeFile(c.nome) + "-ripartitori-per-EQUO.xml", { type: "text/xml" });
+  }
+  function fileRilievo(c) {
+    const copia = JSON.parse(JSON.stringify(c));
+    copia.appartamenti.forEach(function (a) {
+      (a.termosifoni || []).forEach(function (t) { delete t.mini; });
+      if (a.manleva) delete a.manleva.firma;
+    });
+    const dati = { app: "Sbroglio · ripartitori (demo)", azienda: A.nome, esportatoIl: new Date().toISOString(), cantiere: copia };
+    return new File([JSON.stringify(dati, null, 2)], Regole.nomeFile(c.nome) + "-rilievo.json", { type: "application/json" });
+  }
+  // Sul telefono si apre il menu «Condividi» (mail, WhatsApp, Drive); dove non c'è, il file si scarica.
+  async function condividiOScarica(file, esito) {
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: file.name });
+        esito("Inviato dal menu Condividi: " + file.name);
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") { esito("Invio annullato."); return; }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url; link.download = file.name;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    esito("Scaricato: " + file.name);
+  }
+  function sezioneEsporta(c) {
+    const n = Regole.righeEquo(c, A).length;
+    return '<div class="scheda">' +
+      '<p><strong>' + n + (n === 1 ? ' termosifone' : ' termosifoni') + '</strong> nel foglio per EQUO, con le stesse 17 colonne che escono da EQUO.</p>' +
+      '<p class="sotto">La potenza resta vuota: la calcola EQUO. Le foto restano sul telefono e arriveranno con il collegamento al PC di ' + esc(A.sigla) + '.</p>' +
+      '<div class="tasti-due"><button class="tasto" id="esporta-equo" type="button"' + (n ? "" : " disabled") + '>Foglio per EQUO</button>' +
+      '<button class="tasto" id="esporta-json" type="button">Tutto il rilievo</button></div>' +
+      '<p class="sotto" id="esito-esporta" aria-live="polite"></p></div>';
+  }
+  function collegaEsporta(c) {
+    const esito = function (t) { const el = document.getElementById("esito-esporta"); if (el) el.textContent = t; };
+    const e1 = document.getElementById("esporta-equo"), e2 = document.getElementById("esporta-json");
+    if (e1) e1.onclick = function () { condividiOScarica(fileEquo(c), esito); };
+    if (e2) e2.onclick = function () { condividiOScarica(fileRilievo(c), esito); };
   }
 
   // ───────── lettore del codice a barre ─────────
@@ -284,11 +362,11 @@
       "Firmato da: " + a.manleva.nome
     ].forEach(function (t) { doc.text(t, 20, y); y += 6; });
     y += 4;
-    doc.setFont("helvetica", "bold"); doc.text("Ripartitori", 20, y); y += 6;
+    doc.setFont("helvetica", "bold"); doc.text("Termosifoni e ripartitori", 20, y); y += 6;
     doc.setFont("helvetica", "normal");
-    a.ripartitori.forEach(function (r) {
-      const v = volume(r);
-      doc.text("· " + (r.stanza || "stanza ?") + " — codice " + r.codice + " — " + misureTesto(r) + (v ? " (" + v + " dm³)" : ""), 22, y); y += 6;
+    (a.termosifoni || []).forEach(function (t) {
+      if (y > 270) { doc.addPage(); y = 20; }
+      doc.text("· " + (t.locale || "stanza ?") + " — matricola " + t.matricola + " — " + misureMm(t), 22, y); y += 6;
     });
     if (a.stato === "in parte") { y += 2; doc.text("Intervento fatto in parte: " + (a.motivo || ""), 20, y); y += 6; }
     y += 4;
@@ -298,19 +376,18 @@
     });
     if (a.note) { const righe = doc.splitTextToSize("Note: " + a.note, 170); doc.text(righe, 20, y); y += righe.length * 5.5 + 3; }
     y += 4;
+    if (y > 230) { doc.addPage(); y = 20; }
     doc.text("Firma dell'inquilino", 20, y); y += 3;
     const prop = doc.getImageProperties(a.manleva.firma);
     const larg = 70, alt = Math.min(50, larg * prop.height / prop.width);
     doc.addImage(a.manleva.firma, "JPEG", 20, y, alt * prop.width / prop.height, alt);
-    return doc.output("datauristring");
+    if (y > 240) { doc.addPage(); y = 20; }
+    return doc.output("blob");
   }
-  function apriPdf(datauri) {
-    const parti = datauri.split(",");
-    const bin = atob(parti[1]);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([arr], { type: "application/pdf" }));
-    window.open(url, "_blank");
+  // Apre un file salvato (PDF della manleva o foto) in una scheda nuova.
+  function apriPdf(blob) {
+    if (!blob) return;
+    window.open(URL.createObjectURL(blob), "_blank");
   }
 
   // ═════════ SCHERMATE ═════════
@@ -320,15 +397,21 @@
       html:
         '<h1>App dei ripartitori</h1>' +
         '<p class="sotto">Chi sei?</p>' +
-        '<a class="scheda" href="#/tecnico"><strong>Sono il tecnico</strong><p class="sotto">Cantieri di oggi, appartamenti, ripartitori, firma della manleva.</p></a>' +
-        '<a class="scheda" href="#/ufficio"><strong>Sono in ufficio</strong><p class="sotto">Controllo dei cantieri, «Manda tutto», appartamenti da recuperare, cartello per il condominio.</p></a>' +
+        '<a class="scheda" href="#/tecnico"><strong>Sono il tecnico</strong><p class="sotto">Cantieri, conteggio dei termosifoni, rilievo e matricole, firma della manleva.</p></a>' +
+        '<a class="scheda" href="#/ufficio"><strong>Sono in ufficio</strong><p class="sotto">Controllo dei cantieri, foglio per EQUO, «Manda tutto», appartamenti da recuperare, cartello.</p></a>' +
         '<h2>Demo</h2>' +
         '<p class="sotto">Tocca il segnale in alto a destra per provare il lavoro senza rete.</p>' +
+        '<button class="tasto" id="esempio">Carica cantieri di esempio già avviati</button>' +
+        '<p class="sotto">Un cantiere a metà (appartamenti fatti, in parte, assenti, in corso) e uno chiuso dal tecnico, pronto per l\'ufficio.</p>' +
         '<button class="tasto leggero" id="ricomincia">Ricomincia la demo da capo</button>',
       dopo: function () {
+        document.getElementById("esempio").onclick = async function () {
+          S = window.datiDemo(); window.datiEsempio(S); S.cantieri.forEach(assegnaOrari);
+          await svuotaFile(); await salva(); vai("#/tecnico");
+        };
         document.getElementById("ricomincia").onclick = function () {
           this.textContent = "Tocca ancora per cancellare tutto quello che hai provato";
-          this.onclick = async function () { S = window.datiDemo(); S.cantieri.forEach(assegnaOrari); await salva(); disegna(); };
+          this.onclick = async function () { S = window.datiDemo(); S.cantieri.forEach(assegnaOrari); await svuotaFile(); await salva(); disegna(); };
         };
       }
     };
@@ -358,7 +441,8 @@
     c.appartamenti.forEach(function (a) { if (a.completatoIl) perGiorno[a.completatoIl] = (perGiorno[a.completatoIl] || 0) + 1; });
     const scale = {};
     c.appartamenti.forEach(function (a) { (scale[a.scala] = scale[a.scala] || []).push(a); });
-    const mappe = "https://maps.apple.com/?q=" + encodeURIComponent(c.indirizzo);
+    // Google Maps: i tecnici usano Android. Il link universale apre l'app Maps (va anche su iPhone).
+    const mappe = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.indirizzo);
     const nInvio = c.appartamenti.filter(function (a) { return a.daInviare; }).length;
 
     let html =
@@ -377,7 +461,7 @@
     }
     html +=
       '<div class="barra-avanzamento"><span style="width:' + Math.round(fatti / tot * 100) + '%"></span></div>' +
-      '<p class="sotto">' + fatti + ' di ' + tot + ' appartamenti · ' + n.fatto + ' fatti · ' + (n.assente + n["in parte"]) + ' da recuperare · ' + n.ripartitori + ' ripartitori</p>' +
+      '<p class="sotto">' + fatti + ' di ' + tot + ' appartamenti · ' + n.fatto + ' fatti · ' + (n.assente + n["in parte"]) + ' da recuperare · ' + n.ripartitori + ' termosifoni rilevati</p>' +
       (Object.keys(perGiorno).length ? '<p class="sotto">' + Object.keys(perGiorno).sort().map(function (g) { return dataBreve(g) + ": " + perGiorno[g] + " appartamenti"; }).join(" · ") + '</p>' : "");
 
     Object.keys(scale).sort().forEach(function (s) {
@@ -389,6 +473,8 @@
             '<span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + (a.daInviare ? " ↑" : "") + '</span></a></li>';
         }).join("") + '</ul>';
     });
+
+    if (c.stato !== "confermato") html += '<h2>Rilievo</h2>' + sezioneEsporta(c);
 
     if (c.stato === "in corso") {
       html += '<h2>Fine cantiere</h2>';
@@ -403,6 +489,7 @@
         if (ap) ap.onclick = function () { c.stato = "in corso"; salva(); disegna(); };
         const ch = document.getElementById("chiudi");
         if (ch) ch.onclick = function () { c.stato = "chiuso dal tecnico"; salva(); vai("#/tecnico"); };
+        collegaEsporta(c);
       }
     };
   }
@@ -410,11 +497,13 @@
   function schedaAppartamento(cid, aid) {
     const c = cantiere(cid), a = c && appartamento(c, aid);
     if (!a) return nonTrovato();
+    a.termosifoni = a.termosifoni || [];
     const chiuso = !!a.manleva || a.stato === "assente";
+    const conti = Regole.contiAppartamento(a);
     let html =
       '<a class="indietro" href="#/cantiere/' + c.id + '">‹ ' + esc(c.nome) + '</a>' +
       '<h1>' + esc("Interno " + a.interno) + '</h1>' +
-      '<p class="sotto">Scala ' + esc(a.scala) + ', ' + esc(nomePiano(a.piano)) + ' · ' + esc(a.orario) + '</p>' +
+      '<p class="sotto">Scala ' + esc(a.scala) + ', ' + esc(nomePiano(a.piano)) + ' · ' + esc(a.orario) + (a.nomeUnita ? ' · ' + esc(a.nomeUnita) : '') + '</p>' +
       '<p><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>' + (a.motivo ? ' <span class="sotto">' + esc(a.motivo) + '</span>' : "") + '</p>';
 
     if (c.stato === "confermato") {
@@ -422,30 +511,73 @@
       return { html: html };
     }
 
-    html += '<h2>Ripartitori (' + a.ripartitori.length + ')</h2>';
-    if (a.ripartitori.length) {
-      html += '<ul class="lista">' + a.ripartitori.map(function (r) {
-        const v = volume(r);
-        return '<li><a href="#/rip/' + c.id + '/' + a.id + '/' + r.id + '">' +
-          (r.foto ? '<img class="miniatura" src="' + r.foto + '" alt="">' : "") +
-          '<span class="orario"><strong style="color:var(--grafite)">' + esc(r.stanza || "Stanza ?") + '</strong><br>' + esc(r.codice) + ' · ' + esc(misureTesto(r)) + (v ? " · " + v + " dm³" : "") + '</span></a></li>';
-      }).join("") + '</ul>';
-    } else {
-      html += '<p class="sotto">Nessun ripartitore ancora. Aggiungine uno per ogni termosifone.</p>';
+    // 1 · Conteggio all'ingresso: prima di toccare un termosifone, quanti sono?
+    if (!chiuso && conti.contati === null) {
+      html +=
+        '<div class="scheda passo"><h2 class="in-scheda">Prima di iniziare</h2>' +
+        '<label for="contati">Quanti termosifoni ci sono in casa?</label>' +
+        '<p class="sotto">Fai un giro veloce: conta anche bagni, corridoio, cantina e soffitta.</p>' +
+        '<div class="contatore"><button class="tasto" type="button" id="meno" aria-label="Uno in meno">−</button>' +
+        '<input id="contati" type="number" inputmode="numeric" min="0" max="40" value="' + (a.termosifoni.length || 4) + '">' +
+        '<button class="tasto" type="button" id="piu" aria-label="Uno in più">+</button></div>' +
+        '<button class="tasto primario" id="conta">Inizia il rilievo</button></div>' +
+        '<button class="tasto leggero" id="assente">Non c\'è nessuno: assente</button>' +
+        '<div id="pannello-motivo"></div>';
+      return {
+        html: html,
+        dopo: function () {
+          const campo = document.getElementById("contati");
+          document.getElementById("meno").onclick = function () { campo.value = Math.max(0, (+campo.value || 0) - 1); };
+          document.getElementById("piu").onclick = function () { campo.value = Math.min(40, (+campo.value || 0) + 1); };
+          document.getElementById("conta").onclick = function () {
+            const n = Regole.numero(campo.value);
+            if (n === null) { campo.focus(); return; }
+            a.contati = n; segnaDaInviare(a); salva(); disegna();
+          };
+          document.getElementById("assente").onclick = function () { chiediMotivo(a, "assente", function () { segnaAssente(c, a); }); };
+        }
+      };
     }
-    if (!chiuso) html += '<a class="tasto" href="#/rip/' + c.id + '/' + a.id + '/nuovo">+ Aggiungi ripartitore</a>';
 
+    // 2 · Termosifoni rilevati, uno alla volta
+    html += '<h2>Termosifoni · ' + conti.rilevati + (conti.contati !== null ? ' di ' + conti.contati : '') + '</h2>';
+    if (conti.contati) html += '<div class="barra-avanzamento"><span style="width:' + Math.min(100, Math.round(conti.rilevati / conti.contati * 100)) + '%"></span></div>';
+    if (a.termosifoni.length) {
+      html += '<ul class="lista">' + a.termosifoni.map(function (t, i) {
+        return '<li><a href="#/term/' + c.id + '/' + a.id + '/' + t.id + '">' +
+          (t.mini ? '<img class="miniatura" src="' + t.mini + '" alt="">' : '<span class="miniatura vuota">' + (i + 1) + '</span>') +
+          '<span class="orario"><strong class="chiaro">' + esc(t.locale || "Stanza ?") + '</strong><br>' +
+          esc(misureMm(t)) + ' · ' + esc(t.matricola) + (t.letturaMatricola === "a mano" ? ' (a mano)' : '') + '</span></a></li>';
+      }).join("") + '</ul>';
+    } else if (!chiuso) {
+      html += '<p class="sotto">Nessun termosifone ancora. Si fa uno alla volta: misura, monta, leggi il codice, foto.</p>';
+    }
+    if (!chiuso) {
+      html += '<a class="tasto ' + (conti.mancano === 0 ? '' : 'primario') + '" href="#/term/' + c.id + '/' + a.id + '/nuovo">+ Rileva il termosifone ' + (a.termosifoni.length + 1) + '</a>' +
+        '<button class="tasto leggero" id="riconta" type="button">Ho contato male: cambia il numero (' + conti.contati + ')</button>';
+    }
+
+    // 3 · Fine appartamento: i conti devono tornare, oppure si scrive perché
     if (a.manleva) {
       html += '<h2>Manleva</h2><div class="scheda"><p>Firmata da <strong>' + esc(a.manleva.nome) + '</strong> il ' + esc(a.manleva.quando) + '.</p>' +
         '<p class="sotto">Il PDF partirà a ' + esc(a.mailInquilino || "—") + ' con «Manda tutto».</p>' +
-        (a.manleva.pdf ? '<button class="tasto" id="vedi-pdf">Vedi il PDF</button>' : "") + '</div>';
-    } else if (a.stato !== "assente") {
-      html += '<h2>Fine appartamento</h2>' +
-        '<button class="tasto primario" id="firma" ' + (a.ripartitori.length ? "" : "disabled") + '>Fatto: fai firmare la manleva</button>' +
-        '<div class="tasti-due"><button class="tasto" id="assente">Assente</button><button class="tasto" id="in-parte" ' + (a.ripartitori.length ? "" : "disabled") + '>Fatto in parte</button></div>';
-    } else {
+        (a.manleva.pdfId ? '<button class="tasto" id="vedi-pdf">Vedi il PDF</button>' : "") + '</div>';
+    } else if (a.stato === "assente") {
       html += '<h2>Assente</h2><div class="scheda"><p>Segnato il ' + esc(a.assenza ? a.assenza.quando : "") + (a.assenza && a.assenza.posizione ? ", posizione salvata" : "") + '.</p></div>' +
         '<button class="tasto" id="riapri">L\'inquilino è arrivato: riapri</button>';
+    } else {
+      html += '<h2>Fine appartamento</h2>';
+      if (conti.tornano) html += '<p class="esito-codice ok">I conti tornano: ' + conti.contati + ' contati, ' + conti.rilevati + ' rilevati.</p>';
+      else {
+        html += '<p class="avviso">Contati ' + conti.contati + ', rilevati ' + conti.rilevati + '. Se è giusto così, scrivi perché.</p>' +
+          '<label for="nota-conti">Perché i conti non tornano?</label>' +
+          '<input id="nota-conti" value="' + esc(a.notaConti) + '" placeholder="Es. camera chiusa a chiave, termosifone tolto">';
+      }
+      html += '<label class="spunta"><input type="checkbox" id="chiesto"' + (a.chiestoInquilino ? " checked" : "") + '>' +
+        '<span>Ho chiesto all\'inquilino: altri termosifoni in bagni, corridoio, cantina o soffitta?</span></label>' +
+        '<p class="errore" id="errore-fine" hidden></p>' +
+        '<button class="tasto primario" id="firma" ' + (a.termosifoni.length ? "" : "disabled") + '>Fatto: fai firmare la manleva</button>' +
+        '<div class="tasti-due"><button class="tasto" id="assente">Assente</button><button class="tasto" id="in-parte" ' + (a.termosifoni.length ? "" : "disabled") + '>Fatto in parte</button></div>';
     }
     html += '<label for="note">Note</label><textarea id="note" placeholder="Es. valvola da cambiare in cucina">' + esc(a.note) + '</textarea>';
     html += '<div id="pannello-motivo"></div>';
@@ -453,18 +585,29 @@
     return {
       html: html,
       dopo: function () {
-        const note = document.getElementById("note");
-        note.onchange = function () { a.note = note.value; segnaDaInviare(a); salva(); };
-        const vp = document.getElementById("vedi-pdf");
-        if (vp) vp.onclick = function () { apriPdf(a.manleva.pdf); };
-        const f = document.getElementById("firma");
-        if (f) f.onclick = function () { a.statoPrevisto = "fatto"; a.motivo = ""; vai("#/firma/" + c.id + "/" + a.id); };
-        const ip = document.getElementById("in-parte");
-        if (ip) ip.onclick = function () { chiediMotivo(a, "in parte", function () { a.statoPrevisto = "in parte"; vai("#/firma/" + c.id + "/" + a.id); }); };
-        const as = document.getElementById("assente");
-        if (as) as.onclick = function () { chiediMotivo(a, "assente", function () { segnaAssente(c, a); }); };
-        const ri = document.getElementById("riapri");
-        if (ri) ri.onclick = function () { a.stato = "da fare"; a.motivo = ""; a.assenza = null; segnaDaInviare(a); salva(); disegna(); };
+        const $ = function (id) { return document.getElementById(id); };
+        $("note").onchange = function () { a.note = this.value; segnaDaInviare(a); salva(); };
+        if ($("riconta")) $("riconta").onclick = function () { a.contati = null; salva(); disegna(); };
+        if ($("vedi-pdf")) $("vedi-pdf").onclick = function () { leggiFile(a.manleva.pdfId).then(apriPdf); };
+        if ($("nota-conti")) $("nota-conti").onchange = function () { a.notaConti = this.value.trim(); salva(); };
+        if ($("chiesto")) $("chiesto").onchange = function () { a.chiestoInquilino = this.checked; salva(); };
+        function controllaFine() {
+          const err = $("errore-fine");
+          if ($("nota-conti")) a.notaConti = $("nota-conti").value.trim();
+          if (!Regole.contiAppartamento(a).tornano && !a.notaConti) { err.hidden = false; err.textContent = "I conti non tornano: scrivi perché, poi si firma."; $("nota-conti").focus(); return false; }
+          if (!a.chiestoInquilino) { err.hidden = false; err.textContent = "Prima chiedi all'inquilino se ci sono altri termosifoni, poi spunta la casella."; return false; }
+          return true;
+        }
+        if ($("firma")) $("firma").onclick = function () {
+          if (!controllaFine()) return;
+          a.statoPrevisto = "fatto"; a.motivo = ""; salva(); vai("#/firma/" + c.id + "/" + a.id);
+        };
+        if ($("in-parte")) $("in-parte").onclick = function () {
+          if (!controllaFine()) return;
+          chiediMotivo(a, "in parte", function () { a.statoPrevisto = "in parte"; salva(); vai("#/firma/" + c.id + "/" + a.id); });
+        };
+        if ($("assente")) $("assente").onclick = function () { chiediMotivo(a, "assente", function () { segnaAssente(c, a); }); };
+        if ($("riapri")) $("riapri").onclick = function () { a.stato = "da fare"; a.motivo = ""; a.assenza = null; segnaDaInviare(a); salva(); disegna(); };
       }
     };
   }
@@ -473,7 +616,7 @@
     const box = document.getElementById("pannello-motivo");
     box.innerHTML =
       '<div class="scheda"><label for="motivo">' + (tipo === "assente" ? "Perché è assente?" : "Cosa manca?") + '</label>' +
-      '<select id="motivo">' + A.motiviAssenza.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("") + '</select>' +
+      '<select id="motivo">' + (tipo === "assente" ? A.motiviAssenza : A.motiviInParte).map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("") + '</select>' +
       '<input id="motivo-altro" placeholder="Scrivi qui se serve (es. camera da letto chiusa)" style="margin-top:8px">' +
       '<button class="tasto primario" id="motivo-ok">Conferma</button></div>';
     box.scrollIntoView({ behavior: "smooth" });
@@ -499,105 +642,209 @@
     }
   }
 
-  function schedaRipartitore(cid, aid, rid) {
+  function schedaTermosifone(cid, aid, tid) {
     const c = cantiere(cid), a = c && appartamento(c, aid);
     if (!a) return nonTrovato();
-    const nuovo = rid === "nuovo";
-    const r = nuovo ? { id: "r" + Date.now(), stanza: "", codice: "", aMano: false, foto: "", misure: {}, note: "" }
-      : a.ripartitori.find(function (x) { return x.id === rid; });
-    if (!r) return nonTrovato();
-    const bozza = JSON.parse(JSON.stringify(r));
+    a.termosifoni = a.termosifoni || [];
+    const nuovo = tid === "nuovo";
+    const t = nuovo
+      ? { id: "t" + Date.now(), locale: "", tipo: "", marca: "", serie: "", modello: "", h: "", l: "", p: "", elementi: "", passo: "", conSonda: false, matricola: "", letturaMatricola: "", fotoId: "", mini: "", note: "" }
+      : a.termosifoni.find(function (x) { return x.id === tid; });
+    if (!t) return nonTrovato();
+    const b = JSON.parse(JSON.stringify(t));   // bozza: si tocca l'originale solo al salvataggio
     const bloccato = !!a.manleva;
+    const posto = nuovo ? a.termosifoni.length + 1 : a.termosifoni.indexOf(t) + 1;
+    const v = function (x) { return esc(x == null ? "" : x); };
 
     const html =
       '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">‹ Interno ' + esc(a.interno) + '</a>' +
-      '<h1>' + (nuovo ? "Nuovo ripartitore" : esc(r.stanza || "Ripartitore")) + '</h1>' +
+      '<h1>' + (nuovo ? "Termosifone " + posto : esc(t.locale || "Termosifone " + posto)) + '</h1>' +
+      '<p class="sotto">Uno alla volta: misura, monta, leggi il codice, foto.</p>' +
       (bloccato ? '<p class="avviso">Manleva già firmata: si può solo guardare.</p>' : "") +
-      '<label for="stanza">Stanza</label>' +
-      '<input id="stanza" list="stanze" value="' + esc(bozza.stanza) + '" placeholder="Es. Cucina">' +
-      '<datalist id="stanze"><option>Cucina</option><option>Soggiorno</option><option>Camera</option><option>Camera 2</option><option>Bagno</option><option>Corridoio</option><option>Studio</option></datalist>' +
-      '<label for="codice">Matricola del ripartitore</label>' +
-      '<div class="campo-codice"><input id="codice" inputmode="numeric" maxlength="8" autocomplete="off" value="' + esc(bozza.codice) + '" placeholder="8 cifre">' +
+      '<fieldset class="modulo"' + (bloccato ? " disabled" : "") + '>' +
+
+      '<h2>1 · Stanza</h2>' +
+      '<div class="chips">' + A.locali.map(function (l) {
+        return '<button type="button" class="chip' + (b.locale === l ? " scelto" : "") + '" data-locale="' + esc(l) + '">' + esc(l) + '</button>';
+      }).join("") + '</div>' +
+      '<label for="locale" class="nascosta">Stanza</label><input id="locale" value="' + v(b.locale) + '" placeholder="Oppure scrivi la stanza">' +
+
+      '<h2>2 · Tipo</h2>' +
+      '<label for="tipo" class="nascosta">Tipo di termosifone</label><select id="tipo"><option value="">Scegli il tipo…</option>' +
+      A.tipiTermosifone.map(function (x) { return '<option value="' + esc(x.id) + '"' + (b.tipo === x.id ? " selected" : "") + '>' + esc(x.etichetta) + '</option>'; }).join("") +
+      '</select>' +
+      '<div id="catalogo" class="tre-campi"' + (b.tipo === "catalogo" ? "" : " hidden") + '>' +
+      '<div><label for="marca">Marca</label><input id="marca" value="' + v(b.marca) + '"></div>' +
+      '<div><label for="serie">Serie</label><input id="serie" value="' + v(b.serie) + '"></div>' +
+      '<div><label for="modello">Modello</label><input id="modello" value="' + v(b.modello) + '"></div></div>' +
+
+      '<h2>3 · Misure in millimetri</h2>' +
+      '<div class="tre-campi">' +
+      '<div><label for="h">Altezza</label><input id="h" inputmode="numeric" value="' + v(b.h) + '" placeholder="es. 680"></div>' +
+      '<div><label for="l">Larghezza</label><input id="l" inputmode="numeric" value="' + v(b.l) + '" placeholder="es. 552"></div>' +
+      '<div><label for="p">Profondità</label><input id="p" inputmode="numeric" value="' + v(b.p) + '" placeholder="es. 95"></div></div>' +
+      '<div class="due-campi">' +
+      '<div><label for="elementi">Elementi (se ci sono)</label><input id="elementi" inputmode="numeric" value="' + v(b.elementi) + '"></div>' +
+      '<div><label for="passo">Passo tra le canne</label><input id="passo" inputmode="numeric" value="' + v(b.passo) + '" placeholder="mm"></div></div>' +
+      '<p class="sotto" id="stima-l" hidden></p>' +
+      '<div class="avviso" id="avvisi-misure" hidden></div>' +
+
+      '<h2>4 · Montaggio</h2>' +
+      '<div class="scheda montaggio" id="montaggio"><p class="sotto">Scrivi l\'altezza: qui compare dove montare il ripartitore.</p></div>' +
+      '<label class="spunta"><input type="checkbox" id="con-sonda"' + (b.conSonda ? " checked" : "") + '>' +
+      '<span>In nicchia, sotto un mobile o termoconvettore: ripartitore con sonda (' + esc(A.modelliRipartitore.conSonda) + ')</span></label>' +
+
+      '<h2>5 · Matricola</h2>' +
+      '<div class="campo-codice"><label for="codice" class="nascosta">Matricola del ripartitore</label>' +
+      '<input id="codice" inputmode="numeric" maxlength="8" autocomplete="off" value="' + v(b.matricola) + '" placeholder="8 cifre">' +
       '<button class="tasto primario" id="leggi" type="button">Leggi</button></div>' +
       '<p class="esito-codice" id="letto" aria-live="polite"></p>' +
-      '<label>Foto del termosifone</label>' +
-      '<label class="tasto" for="foto" style="color:var(--grafite);margin:0">' + (bozza.foto ? "Rifai la foto" : "Fai la foto") + '</label>' +
+
+      '<h2>6 · Foto</h2>' +
+      '<label class="tasto" for="foto">' + (b.fotoId ? "Rifai la foto" : "Fai la foto") + '</label>' +
       '<input id="foto" type="file" accept="image/*" capture="environment" hidden>' +
-      '<img class="foto-anteprima" id="anteprima" ' + (bozza.foto ? 'src="' + bozza.foto + '"' : "hidden") + ' alt="Foto del termosifone">' +
-      '<p class="sotto">Solo il termosifone: niente persone, documenti o stanze. Se puoi, metti il metro accanto.</p>' +
-      '<label>Misure del termosifone</label><div class="misure">' +
-      A.campiTermosifone.map(function (f) {
-        return '<div><label for="m-' + f.id + '">' + esc(f.etichetta) + ' (' + f.unita + ')</label><input id="m-' + f.id + '" inputmode="decimal" value="' + esc(bozza.misure[f.id] || "") + '"></div>';
-      }).join("") + '</div>' +
-      '<p class="sotto" id="volume"></p>' +
-      '<label for="note-r">Note</label><input id="note-r" value="' + esc(bozza.note) + '" placeholder="Facoltative">' +
-      '<p class="errore" id="errore" hidden></p>' +
-      (bloccato ? "" : '<button class="tasto primario" id="salva">Salva ripartitore</button>' +
-        (nuovo ? "" : '<button class="tasto leggero" id="elimina">Togli questo ripartitore</button>'));
+      '<img class="foto-anteprima" id="anteprima" ' + (b.mini ? 'src="' + b.mini + '"' : "hidden") + ' alt="Foto del termosifone">' +
+      '<p class="sotto">Tutto il termosifone, di fronte, con la dima appoggiata se ce l\'hai. Niente persone, documenti o altre stanze.</p>' +
+
+      '<label for="note-t">Note</label><input id="note-t" value="' + v(b.note) + '" placeholder="Facoltative">' +
+      '</fieldset>' +
+      '<div class="errore" id="errore" hidden></div>' +
+      (bloccato ? "" : '<button class="tasto primario" id="salva">Salva il termosifone</button>' +
+        (nuovo ? "" : '<button class="tasto leggero" id="elimina">Togli questo termosifone</button>'));
 
     return {
       html: html,
       dopo: function () {
         const $ = function (id) { return document.getElementById(id); };
-        function mostraVolume() {
-          A.campiTermosifone.forEach(function (f) { bozza.misure[f.id] = $("m-" + f.id).value.replace(",", "."); });
-          const v = volume(bozza);
-          $("volume").textContent = v ? "Volume: " + v + " dm³ (litri)" : "";
+        let fotoNuova = null, confermaMisure = false;
+
+        // Foto già salvata: si mostra quella grande, non la miniatura.
+        if (b.fotoId) leggiFile(b.fotoId).then(function (blob) { if (blob && $("anteprima")) $("anteprima").src = URL.createObjectURL(blob); });
+
+        Array.prototype.forEach.call(document.querySelectorAll("[data-locale]"), function (el) {
+          el.onclick = function () {
+            $("locale").value = el.getAttribute("data-locale");
+            Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (x) { x.classList.toggle("scelto", x === el); });
+          };
+        });
+        $("locale").oninput = function () {
+          const val = this.value;
+          Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (x) { x.classList.toggle("scelto", x.getAttribute("data-locale") === val); });
+        };
+        $("tipo").onchange = function () { $("catalogo").hidden = this.value !== "catalogo"; };
+
+        function aggiornaMisure() {
+          confermaMisure = false;
+          if ($("salva")) $("salva").textContent = "Salva il termosifone";
+          const h = $("h").value, el = $("elementi").value, passo = $("passo").value;
+          // Montaggio: un quarto dell'altezza, e il numero da cercare sulla dima.
+          const m = Regole.montaggio(h, A);
+          $("montaggio").innerHTML = m.stato === "ok"
+            ? '<p class="grande-montaggio">' + m.mm + ' mm <span>' + esc(A.montaggio.da) + '</span></p>' +
+              '<p>Un quarto dell\'altezza, al centro tra due canne.</p>' +
+              (m.dima ? '<p>Sulla dima cerca il <strong class="numero-dima">' + m.dima + '</strong></p>' : '<p class="avviso">Fuori dai numeri della dima (' + A.dima.min + '–' + A.dima.max + '): misura col metro.</p>') +
+              '<p class="sotto">❓ Regola da confermare con ' + esc(A.sigla) + ': misura dal bordo alto, al centro del ripartitore.</p>'
+            : m.stato === "cm"
+              ? '<p class="avviso">L\'altezza sembra in centimetri: scrivila in millimetri (es. 36 cm = 360) e qui compare il punto di montaggio.</p>'
+              : '<p class="sotto">Scrivi l\'altezza: qui compare dove montare il ripartitore.</p>';
+          // Larghezza dei tubolari: passo × elementi, da controllare col metro.
+          const stima = Regole.larghezzaDaPasso(passo, el);
+          const s = $("stima-l");
+          if (stima && String(stima) !== $("l").value.trim()) {
+            s.hidden = false;
+            s.innerHTML = 'Passo × elementi = <strong>' + stima + ' mm</strong>. <button type="button" class="link" id="usa-stima">Usa come larghezza</button> (poi controlla col metro)';
+            $("usa-stima").onclick = function () { $("l").value = stima; aggiornaMisure(); };
+          } else s.hidden = true;
+          const avvisi = Regole.avvisiMisure({ h: h, l: $("l").value, p: $("p").value }, A.limiti);
+          $("avvisi-misure").hidden = !avvisi.length;
+          $("avvisi-misure").innerHTML = avvisi.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("");
         }
-        mostraVolume();
-        A.campiTermosifone.forEach(function (f) { $("m-" + f.id).oninput = mostraVolume; });
-        function esitoCodice(t, letto) {
+        ["h", "l", "p", "elementi", "passo"].forEach(function (id) {
+          $(id).oninput = function () { this.value = this.value.replace(/[^\d.,]/g, ""); aggiornaMisure(); };
+        });
+        aggiornaMisure();
+
+        function esitoCodice(val, letto) {
           const el = $("letto");
           el.className = "esito-codice";
-          if (!t) { el.textContent = ""; return; }
-          if (t.length < 8) { el.textContent = (8 - t.length) + (t.length === 7 ? " cifra" : " cifre") + " ancora"; return; }
-          if (matricolaValida(t)) { el.classList.add("ok"); el.textContent = (letto ? "Letta: " : "Giusta: ") + t; }
+          if (!val) { el.textContent = ""; return; }
+          if (val.length < 8) { el.textContent = (8 - val.length) + (val.length === 7 ? " cifra" : " cifre") + " ancora"; return; }
+          if (matricolaValida(val)) { el.classList.add("ok"); el.textContent = (letto ? "Letta: " : "Giusta: ") + val; }
           else { el.classList.add("no"); el.textContent = "Numero sbagliato: ricontrolla le 8 cifre"; }
         }
-        esitoCodice(bozza.codice, !bozza.aMano);
+        esitoCodice(b.matricola, b.letturaMatricola === "letta");
         $("codice").oninput = function () {
           this.value = this.value.replace(/\D/g, "").slice(0, 8);
-          bozza.aMano = true; esitoCodice(this.value, false); $("errore").hidden = true;
+          b.letturaMatricola = "a mano"; esitoCodice(this.value, false); $("errore").hidden = true;
         };
         $("leggi").onclick = function () {
-          apriLettore(function (testo) {
-            $("codice").value = testo; bozza.aMano = false;
-            esitoCodice(testo, true);
-          });
+          apriLettore(function (testo) { $("codice").value = testo; b.letturaMatricola = "letta"; esitoCodice(testo, true); });
         };
+
         $("foto").onchange = async function () {
           const file = this.files && this.files[0];
           if (!file) return;
           try {
-            bozza.foto = await riduciFoto(file);
-            $("anteprima").src = bozza.foto; $("anteprima").hidden = false;
-          } catch (e) { mostraErrore("La foto non si legge, riprova."); }
+            fotoNuova = await riduciFoto(file);
+            $("anteprima").src = URL.createObjectURL(fotoNuova.blob); $("anteprima").hidden = false;
+          } catch (e) { mostraErrore(["La foto non si legge, riprova."]); }
         };
-        function mostraErrore(t) { $("errore").hidden = false; $("errore").textContent = t; $("errore").scrollIntoView({ behavior: "smooth", block: "center" }); }
-        const s = $("salva");
-        if (s) s.onclick = function () {
-          bozza.stanza = $("stanza").value.trim();
-          bozza.codice = $("codice").value.trim();
-          bozza.note = $("note-r").value.trim();
-          mostraVolume();
-          if (!bozza.codice) return mostraErrore("Manca la matricola del ripartitore.");
-          if (!matricolaValida(bozza.codice)) return mostraErrore("La matricola non torna: sono 8 cifre e l'ultima fa da controllo. Ricontrolla il numero sotto il codice a barre.");
+
+        function mostraErrore(righe) {
+          const el = $("errore");
+          el.hidden = false;
+          el.innerHTML = righe.map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+
+        const bs = $("salva");
+        if (bs) bs.onclick = async function () {
+          ["locale", "tipo", "marca", "serie", "modello", "h", "l", "p", "elementi", "passo"].forEach(function (id) { b[id] = $(id).value.trim(); });
+          b.note = $("note-t").value.trim();
+          b.matricola = $("codice").value.trim();
+          b.conSonda = $("con-sonda").checked;
+          if (!b.letturaMatricola) b.letturaMatricola = "a mano";
+
+          const prova = Object.assign({}, b, { fotoId: b.fotoId || (fotoNuova ? "nuova" : "") });
+          const manca = Regole.mancanti(prova, A);
+          if (manca.length) return mostraErrore(["Manca " + manca.join(", ") + "."]);
           let doppio = null;
-          c.appartamenti.forEach(function (x) { x.ripartitori.forEach(function (y) { if (y.codice === bozza.codice && y.id !== bozza.id) doppio = x; }); });
-          if (doppio) return mostraErrore("Questo codice è già nell'interno " + doppio.interno + ". Ricontrolla il ripartitore.");
-          if (!bozza.foto) return mostraErrore("Manca la foto del termosifone.");
-          const mancanti = A.campiTermosifone.filter(function (f) { return !(+bozza.misure[f.id] > 0); });
-          if (mancanti.length) return mostraErrore("Mancano le misure: " + mancanti.map(function (f) { return f.etichetta.toLowerCase(); }).join(", ") + ".");
-          if (nuovo) a.ripartitori.push(bozza);
-          else a.ripartitori[a.ripartitori.indexOf(r)] = bozza;
+          c.appartamenti.forEach(function (x) {
+            (x.termosifoni || []).forEach(function (y) { if (y.matricola === b.matricola && y.id !== b.id) doppio = x; });
+          });
+          if (doppio) return mostraErrore(["La matricola " + b.matricola + " è già nell'interno " + doppio.interno + ". Ricontrolla il ripartitore."]);
+          const avvisi = Regole.avvisiMisure(b, A.limiti);
+          if (avvisi.length && !confermaMisure) {
+            confermaMisure = true;
+            bs.textContent = "Le misure sono giuste: salva";
+            return mostraErrore(avvisi.concat(["Se le misure sono giuste, tocca di nuovo il tasto."]));
+          }
+
+          bs.disabled = true;
+          if (fotoNuova) {
+            const idFoto = "foto-" + b.id + "-" + Date.now();
+            await salvaFile(idFoto, fotoNuova.blob);
+            if (b.fotoId) togliFile(b.fotoId);
+            b.fotoId = idFoto; b.mini = fotoNuova.mini;
+          }
+          b.rilevatoIl = adesso();
+          if (nuovo) a.termosifoni.push(b);
+          else a.termosifoni[a.termosifoni.indexOf(t)] = b;
           segnaDaInviare(a);
-          salva();
+          await salva();
           vai("#/app/" + c.id + "/" + a.id);
         };
+
         const el = $("elimina");
         if (el) el.onclick = function () {
-          this.textContent = "Tocca ancora per togliere il ripartitore";
-          this.onclick = function () { a.ripartitori.splice(a.ripartitori.indexOf(r), 1); segnaDaInviare(a); salva(); vai("#/app/" + c.id + "/" + a.id); };
+          this.textContent = "Tocca ancora per togliere il termosifone";
+          this.onclick = async function () {
+            a.termosifoni.splice(a.termosifoni.indexOf(t), 1);
+            togliFile(t.fotoId);
+            segnaDaInviare(a);
+            await salva();
+            vai("#/app/" + c.id + "/" + a.id);
+          };
         };
       }
     };
@@ -610,8 +857,9 @@
       '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">‹ Interno ' + esc(a.interno) + '</a>' +
       '<h1>Manleva</h1>' +
       '<p class="sotto">' + esc(c.nome) + ' · ' + esc(etichettaApp(a)) + '</p>' +
-      '<div class="scheda"><p><strong>' + a.ripartitori.length + ' ripartitori</strong></p>' +
-      a.ripartitori.map(function (r) { return '<p class="sotto">' + esc(r.stanza || "Stanza ?") + ' · ' + esc(r.codice) + '</p>'; }).join("") +
+      '<div class="scheda"><p><strong>' + a.termosifoni.length + (a.termosifoni.length === 1 ? ' termosifone' : ' termosifoni') + ' con ripartitore</strong></p>' +
+      a.termosifoni.map(function (t) { return '<p class="sotto">' + esc(t.locale || "Stanza ?") + ' · ' + esc(t.matricola) + '</p>'; }).join("") +
+      (a.notaConti ? '<p class="avviso">Conti: ' + esc(a.notaConti) + '</p>' : "") +
       (a.statoPrevisto === "in parte" ? '<p class="avviso">Fatto in parte: ' + esc(a.motivo) + '</p>' : "") + '</div>' +
       A.manleva.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join("") +
       '<label for="nome">Nome e cognome di chi firma</label><input id="nome" autocomplete="off">' +
@@ -627,14 +875,15 @@
           const err = document.getElementById("errore");
           if (!nome) { err.hidden = false; err.textContent = "Scrivi il nome di chi firma."; return; }
           if (mail && !/^\S+@\S+\.\S+$/.test(mail)) { err.hidden = false; err.textContent = "La mail non sembra giusta."; return; }
-          apriFirma("Firma di " + nome, function (img) {
+          apriFirma("Firma di " + nome, async function (img) {
             a.mailInquilino = mail;
             a.stato = a.statoPrevisto || "fatto";
             a.completatoIl = oggi();
-            a.manleva = { nome: nome, quando: adesso(), firma: img, pdf: null };
-            a.manleva.pdf = creaPdfManleva(c, a);
+            a.manleva = { nome: nome, quando: adesso(), firma: img, pdfId: null };
+            const pdf = creaPdfManleva(c, a);
+            if (pdf) { a.manleva.pdfId = "pdf-" + a.id + "-" + Date.now(); await salvaFile(a.manleva.pdfId, pdf); }
             segnaDaInviare(a);
-            salva();
+            await salva();
             vai("#/cantiere/" + c.id);
           });
         };
@@ -674,7 +923,7 @@
     if (["confermato", "in corso"].indexOf(c.stato) >= 0) html += '<p class="sotto">Il tecnico sta lavorando. «Manda tutto» si sblocca quando chiude il cantiere.</p>';
     html += '<a class="tasto leggero" href="#/cartello/' + c.id + '">Cartello per il condominio</a>';
     html += '<h2>Appartamenti</h2><ul class="lista">' + c.appartamenti.map(function (a) {
-      return '<li><a href="#/app/' + c.id + '/' + a.id + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">Scala ' + esc(a.scala) + ' · ' + a.ripartitori.length + ' ripartitori</span><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span></a></li>';
+      return '<li><a href="#/uff-app/' + c.id + '/' + a.id + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">Scala ' + esc(a.scala) + ' · ' + (a.termosifoni || []).length + ' termosifoni</span><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span></a></li>';
     }).join("") + '</ul>';
     return {
       html: html,
@@ -687,66 +936,107 @@
     };
   }
 
+  // L'ufficio guarda l'appartamento senza poterlo cambiare: chi rileva è il tecnico.
+  function ufficioAppartamento(cid, aid) {
+    const c = cantiere(cid), a = c && appartamento(c, aid);
+    if (!a) return nonTrovato();
+    const conti = Regole.contiAppartamento(a);
+    const t = a.termosifoni || [];
+    let html =
+      '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a>' +
+      '<h1>Interno ' + esc(a.interno) + '</h1>' +
+      '<p class="sotto">Scala ' + esc(a.scala) + ', ' + esc(nomePiano(a.piano)) + (a.nomeUnita ? ' · ' + esc(a.nomeUnita) : '') + '</p>' +
+      '<p><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>' + (a.motivo ? ' <span class="sotto">' + esc(a.motivo) + '</span>' : "") + '</p>' +
+      '<p class="sotto">Vista dell\'ufficio: solo lettura. Il rilievo lo fa il tecnico dal suo telefono.</p>' +
+      '<div class="scheda"><dl class="dati">' +
+      '<dt>Contati</dt><dd>' + (conti.contati === null ? "—" : conti.contati) + '</dd>' +
+      '<dt>Rilevati</dt><dd>' + conti.rilevati + (conti.contati !== null ? (conti.tornano ? " · i conti tornano" : " · i conti non tornano") : "") + '</dd>' +
+      (a.notaConti ? '<dt>Perché</dt><dd>' + esc(a.notaConti) + '</dd>' : "") +
+      '<dt>Chiesto all\'inquilino</dt><dd>' + (a.chiestoInquilino ? "sì" : "no") + '</dd>' +
+      (a.completatoIl ? '<dt>Chiuso il</dt><dd>' + esc(dataBreve(a.completatoIl)) + '</dd>' : "") +
+      '</dl></div>';
+    if (t.length) {
+      html += '<h2>Termosifoni (' + t.length + ')</h2><ul class="lista">' + t.map(function (x, i) {
+        return '<li><button type="button" class="riga-foto" data-foto="' + esc(x.fotoId || "") + '"' + (x.fotoId ? "" : " disabled") + '>' +
+          (x.mini ? '<img class="miniatura" src="' + x.mini + '" alt="Foto">' : '<span class="miniatura vuota">' + (i + 1) + '</span>') +
+          '<span class="orario"><strong class="chiaro">' + esc(x.locale) + '</strong> · ' + esc(Regole.descrizione(x, A.tipiTermosifone)) + '<br>' +
+          esc(misureMm(x)) + ' · ' + esc(x.matricola) + (x.letturaMatricola === "a mano" ? " (a mano)" : "") + (x.conSonda ? " · con sonda" : "") +
+          (x.note ? '<br>' + esc(x.note) : "") + '</span></button></li>';
+      }).join("") + '</ul>';
+    }
+    if (a.assenza) {
+      html += '<h2>Assenza</h2><div class="scheda"><p>Segnata il ' + esc(a.assenza.quando) + '.</p>' +
+        (a.assenza.posizione ? '<a class="tasto" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + a.assenza.posizione.lat + ',' + a.assenza.posizione.lon + '">Dov\'era il telefono del tecnico</a>' : '<p class="sotto">Posizione non salvata.</p>') +
+        '</div>';
+    }
+    if (a.manleva) {
+      html += '<h2>Manleva</h2><div class="scheda"><p>Firmata da <strong>' + esc(a.manleva.nome) + '</strong> il ' + esc(a.manleva.quando) + '.</p>' +
+        '<p class="sotto">Mail: ' + esc(a.mailInquilino || "nessuna, da stampare") + '</p>' +
+        (a.manleva.pdfId ? '<button class="tasto" id="vedi-pdf">Vedi il PDF</button>' : "") + '</div>';
+    }
+    if (a.note) html += '<h2>Note del tecnico</h2><p>' + esc(a.note) + '</p>';
+    return {
+      html: html,
+      dopo: function () {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-foto]"), function (el) {
+          el.onclick = function () { const id = el.getAttribute("data-foto"); if (id) leggiFile(id).then(apriPdf); };
+        });
+        const vp = document.getElementById("vedi-pdf");
+        if (vp) vp.onclick = function () { leggiFile(a.manleva.pdfId).then(apriPdf); };
+      }
+    };
+  }
+
   function mailAmministratore(c) {
     const n = contaStati(c);
     const righe = c.appartamenti.map(function (a) {
       return '<tr><td style="padding:6px;border-bottom:1px solid #ddd">Scala ' + esc(a.scala) + ', int. ' + esc(a.interno) + '</td>' +
         '<td style="padding:6px;border-bottom:1px solid #ddd">' + esc(a.stato) + (a.motivo ? " (" + esc(a.motivo) + ")" : "") + '</td>' +
-        '<td style="padding:6px;border-bottom:1px solid #ddd;text-align:right">' + a.ripartitori.length + '</td></tr>';
+        '<td style="padding:6px;border-bottom:1px solid #ddd;text-align:right">' + (a.termosifoni || []).length + '</td></tr>';
     }).join("");
     return '<div style="font-family:Helvetica,Arial,sans-serif;color:#111;padding:16px;max-width:600px">' +
       '<p style="color:#666;font-size:13px">Da: ' + esc(A.nome) + ' · A: ' + esc(c.mailAmministratore) + '</p>' +
       '<h2 style="margin:8px 0">Intervento concluso: ' + esc(c.nome) + '</h2>' +
       '<p>Gentile amministratore, le mandiamo il riepilogo dell\'intervento in ' + esc(c.indirizzo) + ' (' + c.date.map(dataBreve).join(", ") + ').</p>' +
-      '<p><strong>' + n.ripartitori + ' ripartitori</strong> installati in <strong>' + (n.fatto + n["in parte"]) + ' appartamenti</strong> su ' + c.appartamenti.length + '. ' +
+      '<p><strong>' + n.ripartitori + (n.ripartitori === 1 ? ' ripartitore' : ' ripartitori') + '</strong> installati in <strong>' + (n.fatto + n["in parte"]) + ((n.fatto + n["in parte"]) === 1 ? ' appartamento' : ' appartamenti') + '</strong> su ' + c.appartamenti.length + '. ' +
       (n.assente + n["in parte"] ? (n.assente + n["in parte"]) + ' appartamenti sono da recuperare: le scriveremo le nuove date.' : 'Nessun appartamento da recuperare.') + '</p>' +
       '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th style="text-align:left;padding:6px">Appartamento</th><th style="text-align:left;padding:6px">Esito</th><th style="text-align:right;padding:6px">Ripartitori</th></tr>' + righe + '</table>' +
       '<p style="margin-top:16px">Ogni inquilino ha ricevuto la propria dichiarazione firmata.</p>' +
       '<p>Cordiali saluti,<br>' + esc(A.nome) + '</p></div>';
   }
 
-  function fileWondel(c) {
-    const righe = ["cantiere;indirizzo;scala;interno;stanza;codice_ripartitore;altezza_cm;larghezza_cm;profondita_cm;volume_dm3;data"];
-    c.appartamenti.forEach(function (a) {
-      a.ripartitori.forEach(function (r) {
-        const m = r.misure || {};
-        righe.push([c.nome, c.indirizzo, a.scala, a.interno, r.stanza, r.codice, m.altezza || "", m.larghezza || "", m.profondita || "", volume(r) || "", a.completatoIl || ""].join(";"));
-      });
-    });
-    return righe.join("\n");
-  }
-
-  function listaEquo(c) {
-    const out = [];
-    c.appartamenti.forEach(function (a) {
-      if (!a.ripartitori.length) return;
-      out.push("Scala " + a.scala + " · Interno " + a.interno);
-      a.ripartitori.forEach(function (r) { out.push("   " + (r.stanza || "?") + ": " + r.codice + "   (" + misureTesto(r) + ")"); });
-    });
-    return out.join("\n") || "(nessun ripartitore)";
-  }
-
   function manda(cid) {
     const c = cantiere(cid);
     if (!c) return nonTrovato();
     const firmati = c.appartamenti.filter(function (a) { return a.manleva; });
+    const righe = Regole.righeEquo(c, A);
+    const tabella = righe.length
+      ? '<div class="tabella-scorre"><table class="foglio-equo"><tr>' + Regole.INTESTAZIONE_EQUO.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join("") + '</tr>' +
+        righe.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join("") + '</tr>'; }).join("") + '</table></div>'
+      : '<p class="sotto">Ancora nessun termosifone rilevato.</p>';
     const html =
       '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a><h1>Manda tutto</h1>' +
-      '<p class="sotto">Ecco cosa parte. Nella demo non parte niente: è solo l\'anteprima.</p>' +
-      '<h2>1 · Mail all\'amministratore</h2><iframe class="anteprima-mail" id="mail-amm" title="Anteprima della mail all\'amministratore"></iframe>' +
-      '<h2>2 · Manleve agli inquilini (' + firmati.length + ')</h2>' +
+      '<p class="sotto">Ecco cosa parte. Nella demo non parte niente da solo: mail e invii sono un\'anteprima, i file si scaricano o si condividono a mano.</p>' +
+      '<h2>1 · Foglio per EQUO</h2>' +
+      '<p class="sotto">Stesse 17 colonne dell\'esportazione di EQUO, un termosifone per riga. È quello che oggi si scrive a mano in EQUO.</p>' +
+      tabella + sezioneEsporta(c) +
+      '<h2>2 · Mail all\'amministratore</h2><iframe class="anteprima-mail" id="mail-amm" title="Anteprima della mail all\'amministratore"></iframe>' +
+      '<h2>3 · Manleve agli inquilini (' + firmati.length + ')</h2>' +
       (firmati.length ? '<ul class="lista">' + firmati.map(function (a) {
         return '<li><a href="#" data-pdf="' + a.id + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">' + esc(a.manleva.nome) + '<br>' + esc(a.mailInquilino || "nessuna mail: da stampare") + '</span><span class="stato">PDF</span></a></li>';
       }).join("") + '</ul>' : '<p class="sotto">Nessuna manleva firmata.</p>') +
-      '<h2>3 · File per Wondel</h2><p class="sotto">Formato provvisorio: da verificare con Modi Nuovi.</p><pre class="file">' + esc(fileWondel(c)) + '</pre>' +
-      '<h2>4 · Lista per EQUO</h2><p class="sotto">Nell\'ordine degli appartamenti, per scrivere più in fretta in EQUO.</p><pre class="file">' + esc(listaEquo(c)) + '</pre>' +
       (c.stato === "controllato" ? '<button class="tasto primario" id="conferma-invio">Conferma: manda tutto</button>' : "");
     return {
       html: html,
       dopo: function () {
         document.getElementById("mail-amm").srcdoc = mailAmministratore(c);
+        collegaEsporta(c);
         Array.prototype.forEach.call(document.querySelectorAll("[data-pdf]"), function (el) {
-          el.onclick = function (e) { e.preventDefault(); const a = appartamento(c, el.getAttribute("data-pdf")); if (a.manleva.pdf) apriPdf(a.manleva.pdf); };
+          el.onclick = function (e) {
+            e.preventDefault();
+            const a = appartamento(c, el.getAttribute("data-pdf"));
+            if (a.manleva.pdfId) leggiFile(a.manleva.pdfId).then(apriPdf);
+          };
         });
         const k = document.getElementById("conferma-invio");
         if (k) k.onclick = function () { c.stato = "mandato"; salva(); vai("#/ufficio/" + c.id); };
@@ -768,7 +1058,7 @@
         '<p class="sotto">Divisi per zona, così si fissa un giorno di recupero per zona.</p>' +
         (nomi.length ? nomi.map(function (z) {
           return '<h2>' + esc(z) + ' (' + zone[z].length + ')</h2><ul class="lista">' + zone[z].map(function (x) {
-            return '<li><a href="#/app/' + x.c.id + '/' + x.a.id + '"><span class="grande">Int. ' + esc(x.a.interno) + '</span><span class="orario">' + esc(x.c.nome) + ' · scala ' + esc(x.a.scala) + '<br>' + esc(x.a.motivo) + '</span><span class="stato ' + classeStato(x.a.stato) + '">' + esc(x.a.stato) + '</span></a></li>';
+            return '<li><a href="#/uff-app/' + x.c.id + '/' + x.a.id + '"><span class="grande">Int. ' + esc(x.a.interno) + '</span><span class="orario">' + esc(x.c.nome) + ' · scala ' + esc(x.a.scala) + '<br>' + esc(x.a.motivo) + '</span><span class="stato ' + classeStato(x.a.stato) + '">' + esc(x.a.stato) + '</span></a></li>';
           }).join("") + '</ul>';
         }).join("") : '<p class="sotto">Nessun appartamento da recuperare.</p>')
     };
@@ -782,13 +1072,16 @@
       html:
         '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a><h1>Cartello</h1>' +
         '<p class="sotto">Da stampare e appendere in condominio. Solo numeri di interno, mai i nomi. Il QR per cambiare orario arriva nella prossima versione.</p>' +
+        '<button class="tasto primario" id="stampa" type="button">Stampa o salva in PDF</button>' +
+        '<p class="sotto">Si apre la stampa del telefono o del computer: scegli la stampante, oppure «Salva come PDF».</p>' +
         '<div class="cartello"><h1>Intervento sui termosifoni</h1>' +
         '<p><strong>' + esc(c.nome) + '</strong>, ' + esc(c.indirizzo) + '</p>' +
         '<p>' + esc(A.nome) + ' passerà negli appartamenti per ' + esc(c.lavoro.toLowerCase()) + '. Ecco l\'orario previsto per ogni interno.</p>' +
         '<table><tr><th>Interno</th><th>Scala</th><th>Orario</th></tr>' + ordinati.map(function (a) {
           return '<tr><td>' + esc(a.interno) + '</td><td>' + esc(a.scala) + '</td><td>' + esc(a.orario) + '</td></tr>';
         }).join("") + '</table>' +
-        '<p><strong>L\'orario non va bene?</strong> Chiamate ' + esc(A.telefonoInquilini) + '.</p></div>'
+        '<p><strong>L\'orario non va bene?</strong> Chiamate ' + esc(A.telefonoInquilini) + '.</p></div>',
+      dopo: function () { document.getElementById("stampa").onclick = function () { window.print(); }; }
     };
   }
 
@@ -804,7 +1097,8 @@
       case "tecnico": v = tecnico(); break;
       case "cantiere": v = schedaCantiere(p[1]); break;
       case "app": v = schedaAppartamento(p[1], p[2]); break;
-      case "rip": v = schedaRipartitore(p[1], p[2], p[3]); break;
+      case "uff-app": v = ufficioAppartamento(p[1], p[2]); break;
+      case "term": v = schedaTermosifone(p[1], p[2], p[3]); break;
       case "firma": v = schedaFirma(p[1], p[2]); break;
       case "ufficio": v = p[1] ? ufficioCantiere(p[1]) : ufficio(); break;
       case "manda": v = manda(p[1]); break;
@@ -826,7 +1120,8 @@
   // ───────── avvio ─────────
   (async function avvio() {
     S = await leggiStato();
-    if (!S || S.versione !== 1) {
+    // Versione 2 dei dati (rilievo dei termosifoni): i dati delle prove vecchie si ricominciano da capo.
+    if (!S || S.versione !== 2) {
       S = window.datiDemo();
       S.cantieri.forEach(assegnaOrari);
       await salva();

@@ -233,3 +233,67 @@ pre.file {
 .cartello table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 16px; }
 .cartello th, .cartello td { border-bottom: 1px solid #ccc; padding: 6px; text-align: left; }
 .cartello img { width: 140px; height: 140px; }
+
+/* ───── rilievo dei termosifoni (tappa 1, 02/12/2026) ───── */
+.nascosta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+fieldset.modulo { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.modulo:disabled { opacity: 0.75; }
+h2.in-scheda { margin-top: 0; }
+.scheda.passo { border-color: rgba(255, 90, 31, 0.6); }
+
+/* Stanze: tasti grandi da toccare con un dito, al posto di un elenco a tendina */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chip {
+  font: inherit; font-size: 16px;
+  min-height: 46px; padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--linea);
+  background: var(--pannello-alto);
+  color: var(--grafite);
+}
+.chip.scelto { background: var(--grafite); color: var(--carta); border-color: var(--grafite); font-weight: 600; }
+
+.tre-campi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.due-campi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tre-campi label, .due-campi label { margin-top: 10px; }
+@media (max-width: 360px) { .tre-campi { grid-template-columns: 1fr 1fr; } }
+
+/* Contatore dei termosifoni all'ingresso */
+.contatore { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: center; margin: 10px 0; }
+.contatore .tasto { margin: 0; font-size: 26px; }
+.contatore input { text-align: center; font-size: 28px; font-weight: 700; }
+
+/* Montaggio: il numero che serve al tecnico, in grande */
+.montaggio p { margin: 4px 0; }
+.grande-montaggio { font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--grafite); }
+.grande-montaggio span { font-size: 17px; font-weight: 400; color: var(--grigio); }
+.numero-dima { font-size: 28px; color: var(--accento); padding: 0 4px; }
+
+/* Casella da spuntare grande */
+.spunta { display: flex; gap: 12px; align-items: flex-start; color: var(--grafite); font-size: 16px; margin: 14px 0; cursor: pointer; }
+.spunta input { width: 26px; height: 26px; min-height: 0; flex: none; margin: 0; accent-color: var(--accento); }
+
+.miniatura.vuota { display: flex; align-items: center; justify-content: center; color: var(--grigio); background: var(--pannello-alto); font-weight: 600; }
+.chiaro { color: var(--grafite); }
+.errore p, .avviso p { margin: 4px 0; }
+button.link { font: inherit; color: var(--accento); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+
+/* Anteprima del foglio per EQUO: scorre di lato, la pagina no */
+.tabella-scorre { overflow-x: auto; border: 1px solid var(--linea); border-radius: 10px; margin: 8px 0 12px; }
+table.foglio-equo { border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.foglio-equo th, .foglio-equo td { border-bottom: 1px solid var(--linea); padding: 6px 8px; text-align: left; }
+.foglio-equo th { color: var(--grigio); font-weight: 600; background: var(--pannello); position: sticky; top: 0; }
+
+/* Ufficio: riga del termosifone con la foto da aprire */
+button.riga-foto { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; min-height: 56px; cursor: pointer; }
+button.riga-foto:disabled { cursor: default; opacity: 1; }
+
+/* Stampa del cartello: solo il cartello, in bianco e nero */
+@media print {
+  .barra, .demo-nota, .foglio, main > :not(.cartello) { display: none !important; }
+  body { background: #fff; color: #000; padding: 0; }
+  main { padding: 0; max-width: none; }
+  .cartello { border-radius: 0; padding: 0; }
+  .cartello table { font-size: 14px; }
+  .cartello tr { break-inside: avoid; }
+}

@@ -1,0 +1,214 @@
+/*
+ * Regole del rilievo: funzioni pure, senza schermate né memoria del telefono.
+ * Stanno in un file a parte per due motivi: le usa l'app e le provano i test automatici
+ * (`node --test`), così ogni regola ha una prova che gira da sola a ogni modifica.
+ *
+ * Fonti delle regole (Drive SEAR › 02 Incontri, 27/11/2026):
+ * - matricola EAN-8 con cifra di controllo: «Codice a barre del ripartitore - prove» (127/127 matricole vere);
+ * - 17 colonne del foglio «Ripartitori»: esportazione di prova di EQUO («CIAO», 27/11);
+ * - montaggio a ¼ dell'altezza (colonna «25% H»): «Foto del termosifone e dima 3D» (127/127);
+ * - numeri sulla dima = altezza in cm, da 30 a 120: stessa scheda.
+ */
+(function (radice, crea) {
+  if (typeof module === "object" && module.exports) module.exports = crea();
+  else radice.Regole = crea();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  // ───────── matricola del ripartitore ─────────
+  // EAN-8: 8 cifre, l'ultima è di controllo (pesi 3-1-3-1-3-1-3 sulle prime 7).
+  function matricolaValida(t) {
+    if (!/^\d{8}$/.test(String(t))) return false;
+    let somma = 0;
+    for (let i = 0; i < 7; i++) somma += (+t[i]) * (i % 2 === 0 ? 3 : 1);
+    return (10 - somma % 10) % 10 === +t[7];
+  }
+
+  // ───────── numeri scritti dal tecnico ─────────
+  // Accetta «880», «88,5», « 880 »; restituisce un numero o null.
+  function numero(v) {
+    if (v === null || v === undefined) return null;
+    const s = String(v).trim().replace(",", ".");
+    if (s === "" || !/^\d+(\.\d+)?$/.test(s)) return null;
+    return +s;
+  }
+
+  // ───────── posizione di montaggio ─────────
+  // EQUO scrive «25% H (mm)»: un quarto dell'altezza, arrotondato al millimetro.
+  // ❓ Da confermare con Matilde: si misura dal bordo alto? è il centro o il bordo del ripartitore?
+  function quartoAltezza(hMm, frazione) {
+    const h = numero(hMm);
+    if (!h || h <= 0) return null;
+    return Math.round(h * (frazione || 0.25));
+  }
+
+  // Sulla dima a T i numeri sono già l'altezza del termosifone in cm (scala 1:4), da 30 a 120.
+  // Fuori da quei numeri la dima non serve: si misura col metro.
+  function numeroDima(hMm, dima) {
+    const h = numero(hMm);
+    if (!h || !dima) return null;
+    const cm = Math.round(h / 10);
+    return cm >= dima.min && cm <= dima.max ? cm : null;
+  }
+
+  // Cosa mostrare nel riquadro del montaggio. Con un'altezza in centimetri (es. 36 invece di 360)
+  // non si mostra nessuna posizione: sarebbe sbagliata (9 mm invece di 90).
+  function montaggio(hMm, azienda) {
+    const h = numero(hMm);
+    if (!h || h <= 0) return { stato: "vuoto" };
+    if (h < 150) return { stato: "cm" };
+    return {
+      stato: "ok",
+      mm: quartoAltezza(h, azienda.montaggio.frazioneAltezza),
+      dima: numeroDima(h, azienda.dima)
+    };
+  }
+
+  // Larghezza dei tubolari: passo tra le canne × numero di elementi. È una stima da controllare col metro.
+  function larghezzaDaPasso(passoMm, elementi) {
+    const p = numero(passoMm), n = numero(elementi);
+    if (!p || !n) return null;
+    return Math.round(p * n);
+  }
+
+  // ───────── controlli delle misure ─────────
+  // Restituisce gli avvisi (mai blocchi): il tecnico può confermare che la misura è giusta.
+  function avvisiMisure(t, limiti) {
+    const avvisi = [];
+    const nomi = { h: "L'altezza", l: "La larghezza", p: "La profondità" };
+    ["h", "l", "p"].forEach(function (k) {
+      const v = numero(t[k]);
+      const lim = limiti[k];
+      if (v === null || v <= 0) return;
+      // Errore tipico: centimetri scritti al posto dei millimetri (68 invece di 680).
+      if ((k === "h" && v < 150) || (k === "l" && v < 100)) {
+        avvisi.push(nomi[k] + " di " + v + " sembra in centimetri: le misure vanno in millimetri (es. 68 cm = 680).");
+        return;
+      }
+      if (v < lim.min || v > lim.max) avvisi.push(nomi[k] + " di " + v + " mm è fuori dal solito (" + lim.min + "–" + lim.max + " mm).");
+    });
+    return avvisi;
+  }
+
+  // Cosa manca per salvare un termosifone. Vuoto = si può salvare.
+  function mancanti(t, campi) {
+    const m = [];
+    if (!String(t.locale || "").trim()) m.push("la stanza");
+    if (!t.tipo) m.push("il tipo di termosifone");
+    if (t.tipo === "catalogo" && !String(t.marca || "").trim() && !String(t.modello || "").trim()) m.push("marca o modello");
+    if (!(numero(t.h) > 0)) m.push("l'altezza");
+    if (!(numero(t.l) > 0)) m.push("la larghezza");
+    if (!(numero(t.p) > 0)) m.push("la profondità");
+    if (!t.matricola) m.push("la matricola");
+    else if (!matricolaValida(t.matricola)) m.push("una matricola giusta (8 cifre, l'ultima di controllo)");
+    if (campi && campi.fotoObbligatoria && !t.fotoId) m.push("la foto");
+    return m;
+  }
+
+  // ───────── conti dell'appartamento ─────────
+  // All'ingresso il tecnico conta i termosifoni; alla fine i conti devono tornare, o serve una nota.
+  function contiAppartamento(a) {
+    const rilevati = (a.termosifoni || []).length;
+    const contati = a.contati === null || a.contati === undefined ? null : +a.contati;
+    return {
+      contati: contati,
+      rilevati: rilevati,
+      tornano: contati !== null && contati === rilevati,
+      mancano: contati !== null ? Math.max(0, contati - rilevati) : null
+    };
+  }
+
+  // ───────── foglio per EQUO ─────────
+  const INTESTAZIONE_EQUO = ["SCALA", "PIANO", "INT", "UNITA' IMMOBILIARE", "LOCALE", "ID", "DESCRIZIONE",
+    "H(mm)", "L (mm)", "P (mm)", "EL", "POTENZA Δt60 (W)", "RIPARTITORE", "25% H (mm)", "SCHEDA", "TIPO", "NOTE"];
+
+  function descrizione(t, tipi) {
+    if (t.tipo === "catalogo") return [t.marca, t.serie, t.modello].map(function (x) { return String(x || "").trim(); }).filter(Boolean).join(" ");
+    const tipo = (tipi || []).find(function (x) { return x.id === t.tipo; });
+    return tipo ? tipo.etichetta : String(t.tipo || "");
+  }
+
+  // Una riga per termosifone, nello stesso ordine e con le stesse colonne dell'esportazione di EQUO.
+  // La potenza resta vuota: la calcola EQUO (è il suo calcolo certificato). Anche «SCHEDA» resta vuota (❓ codici di EQUO).
+  function righeEquo(c, azienda) {
+    const righe = [];
+    let id = 0;
+    const ordinati = c.appartamenti.slice().sort(function (x, y) {
+      return String(x.scala).localeCompare(String(y.scala)) || x.piano - y.piano || (+x.interno) - (+y.interno);
+    });
+    ordinati.forEach(function (a) {
+      (a.termosifoni || []).forEach(function (t) {
+        id++;
+        const note = [t.note, t.letturaMatricola === "a mano" ? "matricola scritta a mano" : ""].filter(Boolean).join(" · ");
+        righe.push([
+          a.scala, a.piano, String(a.interno), a.nomeUnita || ("Interno " + a.interno), String(t.locale || "").toUpperCase(), id,
+          descrizione(t, azienda.tipiTermosifone),
+          numero(t.h), numero(t.l), numero(t.p), numero(t.elementi) || 0, "",
+          t.matricola, quartoAltezza(t.h, azienda.montaggio.frazioneAltezza), "",
+          t.conSonda ? azienda.modelliRipartitore.conSonda : azienda.modelliRipartitore.normale,
+          note
+        ]);
+      });
+    });
+    return righe;
+  }
+
+  function totaliEquo(righe, azienda) {
+    const normale = azienda.modelliRipartitore.normale, sonda = azienda.modelliRipartitore.conSonda;
+    return [
+      ["Totale " + normale, righe.filter(function (r) { return r[15] === normale; }).length],
+      ["Totale " + sonda, righe.filter(function (r) { return r[15] === sonda; }).length],
+      ["Totale corpi scaldanti", righe.length]
+    ];
+  }
+
+  function escXml(t) {
+    return String(t == null ? "" : t).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[ch];
+    });
+  }
+
+  // File «Foglio di calcolo XML 2003»: lo stesso formato che esce da EQUO, si apre con Excel.
+  function xmlEquo(c, azienda) {
+    const righe = righeEquo(c, azienda);
+    function cella(v) {
+      if (v === null || v === undefined || v === "") return "<s:Cell/>";
+      const tipo = typeof v === "number" ? "Number" : "String";
+      return '<s:Cell><s:Data s:Type="' + tipo + '">' + escXml(v) + "</s:Data></s:Cell>";
+    }
+    function riga(celle) { return "<s:Row>" + celle.map(cella).join("") + "</s:Row>"; }
+    const vuote = new Array(14).fill("");
+    const corpo = [
+      riga([c.nome]),
+      riga(["RIPARTITORI"]),
+      riga(INTESTAZIONE_EQUO)
+    ].concat(righe.map(riga)).concat(totaliEquo(righe, azienda).map(function (t) { return riga(vuote.concat([t[0], String(t[1]), ""])); }));
+    return "\ufeff<?xml version='1.0'?>\n<?mso-application progid='Excel.Sheet'?>\n" +
+      '<s:Workbook xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:s="urn:schemas-microsoft-com:office:spreadsheet">\n' +
+      '<s:Worksheet s:Name="Ripartitori"><s:Table>\n' + corpo.join("\n") + "\n</s:Table></s:Worksheet>\n</s:Workbook>\n";
+  }
+
+  // Nome di file pulito: «Condominio Le Querce» → «condominio-le-querce».
+  function nomeFile(t) {
+    return String(t || "rilievo").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "rilievo";
+  }
+
+  return {
+    matricolaValida: matricolaValida,
+    numero: numero,
+    quartoAltezza: quartoAltezza,
+    numeroDima: numeroDima,
+    montaggio: montaggio,
+    larghezzaDaPasso: larghezzaDaPasso,
+    avvisiMisure: avvisiMisure,
+    mancanti: mancanti,
+    contiAppartamento: contiAppartamento,
+    INTESTAZIONE_EQUO: INTESTAZIONE_EQUO,
+    descrizione: descrizione,
+    righeEquo: righeEquo,
+    totaliEquo: totaliEquo,
+    xmlEquo: xmlEquo,
+    nomeFile: nomeFile
+  };
+});

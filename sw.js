@@ -3,14 +3,17 @@
  * così l'app si apre e funziona anche in cantina senza rete.
  * Cambiare VERSIONE a ogni pubblicazione, così i telefoni prendono i file nuovi.
  */
-const VERSIONE = "ripartitori-demo-4";
+const VERSIONE = "ripartitori-demo-6";
 const FILE_APP = [
   "./",
   "index.html",
-  "stile.css?v=4",
-  "app.js?v=4",
-  "azienda.js?v=4",
-  "dati-demo.js?v=4",
+  "stile.css?v=6",
+  "app.js?v=6",
+  "regole.js?v=6",
+  "azienda.js?v=6",
+  "lib/zxing-0.20.0.min.js",
+  "lib/jspdf-2.5.1.umd.min.js",
+  "dati-demo.js?v=6",
   "manifest.webmanifest",
   "icona.svg",
   "icona-180.png",
