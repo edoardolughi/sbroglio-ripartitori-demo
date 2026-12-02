@@ -36,7 +36,8 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-const BASE = "http://127.0.0.1:" + server.address().port + "/";
+// Con COLLAUDO_URL si collauda la versione pubblicata (es. GitHub Pages) invece della copia sul Mac.
+const BASE = process.env.COLLAUDO_URL || ("http://127.0.0.1:" + server.address().port + "/");
 
 const browser = await webkit.launch();
 const context = await browser.newContext({ ...devices["iPhone 13"], acceptDownloads: true,

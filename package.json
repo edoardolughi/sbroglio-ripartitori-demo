@@ -4,7 +4,8 @@
   "description": "Sbroglio · app dei ripartitori (demo con dati inventati)",
   "scripts": {
     "test": "node --test test/regole.test.js",
-    "collaudo": "node test/collaudo.mjs"
+    "collaudo": "node test/collaudo.mjs",
+    "collaudo-online": "COLLAUDO_URL=https://edoardolughi.github.io/sbroglio-ripartitori-demo/ node test/collaudo.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.1"
