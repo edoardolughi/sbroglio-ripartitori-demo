@@ -61,6 +61,9 @@ window.AZIENDA = {
   // DA VERIFICARE con Matilde: si misura dal bordo alto? è il centro del ripartitore o il suo bordo?
   montaggio: { frazioneAltezza: 0.25, da: "dal bordo alto" },
 
+  // Nella demo si vedono le regole ancora da confermare con SEAR; nella versione per i tecnici: false.
+  mostraDaVerificare: true,
+
   // Dima a T (prototipo di Ric): sullo stelo i numeri sono l'altezza del termosifone in cm.
   dima: { min: 30, max: 120 },
 

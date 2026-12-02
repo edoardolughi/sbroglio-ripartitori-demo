@@ -90,6 +90,11 @@
     return archivio("readwrite", function (st) { return st.clear(); }).catch(function () {});
   }
 
+  // ───────── icone ─────────
+  const FRECCIA = '<svg class="freccia" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CODICE_A_BARRE = '<svg class="icona" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4v12M5 4v12M7 4v12M10 4v12M13 4v12M15 4v12M18 4v12" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
+  function plurale(n, uno, tanti) { return n + " " + (n === 1 ? uno : tanti); }
+
   // ───────── chi usa il telefono ─────────
   function nomeTecnico() { try { return localStorage.getItem("sbroglio-tecnico") || ""; } catch (e) { return ""; } }
   function salvaNomeTecnico(n) { try { localStorage.setItem("sbroglio-tecnico", n); } catch (e) {} }
@@ -107,7 +112,7 @@
   function adesso() { return new Date().toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }); }
   function nomePiano(p) { return p === 0 ? "piano terra" : "piano " + p; }
   function etichettaApp(a) { return "Interno " + a.interno + " · Scala " + a.scala + ", " + nomePiano(a.piano); }
-  function classeStato(s) { return { "fatto": "fatto", "assente": "assente", "in parte": "in-parte" }[s] || ""; }
+  function classeStato(s) { return { "fatto": "fatto", "assente": "assente", "in parte": "in-parte", "da fare": "da-fare" }[s] || ""; }
   function misureMm(t) {
     return [t.h, t.l, t.p].map(function (v) { return Regole.numero(v) || "?"; }).join(" × ") + " mm";
   }
@@ -294,7 +299,7 @@
   function importa() {
     return {
       html:
-        '<a class="indietro" href="javascript:history.back()">‹ Indietro</a><h1>Ricevi un cantiere o un rilievo</h1>' +
+        '<a class="indietro" href="javascript:history.back()">' + FRECCIA + 'Indietro</a><h1>Ricevi un cantiere o un rilievo</h1>' +
         '<p class="sotto">Scegli la copia (.zip) arrivata per WhatsApp, mail o Drive. Se il cantiere è già su questo telefono, l\'app unisce appartamento per appartamento: vince la versione modificata per ultima. Niente viene cancellato.</p>' +
         '<label class="tasto primario" for="file-copia">Scegli la copia</label>' +
         '<input id="file-copia" type="file" accept=".zip,application/zip,.json,application/json" hidden>' +
@@ -530,9 +535,11 @@
     return {
       html:
         '<h1>App dei ripartitori</h1>' +
+        '<p class="sotto per-azienda">per ' + esc(A.nome) + '</p>' +
         '<p class="sotto">Chi sei?</p>' +
         '<a class="scheda" href="#/tecnico"><strong>Sono il tecnico</strong><p class="sotto">Cantieri, conteggio dei termosifoni, rilievo e matricole, firma della manleva.</p></a>' +
         '<a class="scheda" href="#/ufficio"><strong>Sono in ufficio</strong><p class="sotto">Controllo dei cantieri, foglio per EQUO, «Manda tutto», appartamenti da recuperare, cartello.</p></a>' +
+        '<a class="tasto leggero" href="#/guida">Guida per i tecnici</a>' +
         '<h2>Demo</h2>' +
         '<p class="sotto">Tocca il segnale in alto a destra per provare il lavoro senza rete.</p>' +
         '<button class="tasto" id="esempio">Prova con lavori già a metà</button>' +
@@ -555,7 +562,7 @@
     // Prima volta su questo telefono: come si chiama il tecnico (finisce in manleve, verbali e rilievo).
     if (!nomeTecnico() || location.hash === "#/tecnico/nome") {
       return {
-        html: '<a class="indietro" href="#/">‹ Inizio</a><h1>Come ti chiami?</h1>' +
+        html: '<a class="indietro" href="#/">' + FRECCIA + 'Inizio</a><h1>Come ti chiami?</h1>' +
           '<p class="sotto">Il tuo nome va su manleve, verbali e rilievi fatti da questo telefono. Si chiede una volta sola.</p>' +
           '<label for="nome-tecnico">Nome e cognome</label><input id="nome-tecnico" autocomplete="name" value="' + esc(nomeTecnico()) + '">' +
           '<button class="tasto primario" id="salva-nome">Avanti</button>',
@@ -574,7 +581,7 @@
     const attivi = S.cantieri.filter(function (c) { return ["confermato", "in corso"].indexOf(c.stato) >= 0; });
     return {
       html:
-        '<a class="indietro" href="#/">‹ Inizio</a><h1>I tuoi cantieri</h1>' +
+        '<a class="indietro" href="#/">' + FRECCIA + 'Inizio</a><h1>I tuoi cantieri</h1>' +
         '<p class="sotto">Sei ' + esc(nomeTecnico()) + ' · <a href="#/tecnico/nome" class="link-piano">cambia</a></p>' +
         (attivi.length ? attivi.map(function (c) {
           const n = contaStati(c), tot = c.appartamenti.length, fatti = tot - n["da fare"];
@@ -601,32 +608,40 @@
     const mappe = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c.indirizzo);
     const nInvio = c.appartamenti.filter(function (a) { return a.daInviare; }).length;
 
-    let html =
-      '<a class="indietro" href="#/tecnico">‹ Cantieri</a>' +
-      '<h1>' + esc(c.nome) + '</h1>' +
-      '<p class="sotto">' + esc(c.indirizzo) + '</p>' +
-      '<div class="scheda"><dl class="dati">' +
+    const dettagli = '<dl class="dati">' +
       '<dt>Lavoro</dt><dd>' + esc(c.lavoro) + '</dd>' +
       '<dt>Materiale</dt><dd>' + esc(c.materiale) + '</dd>' +
       '<dt>Giorni</dt><dd>' + c.date.map(dataBreve).join(", ") + '</dd>' +
       '<dt>Stato</dt><dd>' + esc(c.stato) + '</dd></dl>' +
-      '<a class="tasto" href="' + mappe + '" target="_blank" rel="noopener">Portami lì</a></div>';
+      '<a class="tasto" href="' + mappe + '" target="_blank" rel="noopener">Portami lì</a>';
+    let html =
+      '<a class="indietro" href="#/tecnico">' + FRECCIA + 'Cantieri</a>' +
+      '<h1>' + esc(c.nome) + '</h1>' +
+      '<p class="sotto">' + esc(c.indirizzo) + '</p>' +
+      // Prima di arrivare servono lavoro, materiale e strada; in cantiere serve la lista: i dettagli si chiudono.
+      (c.stato === "confermato" ? '<div class="scheda">' + dettagli + '</div>' : '<details class="scheda dettagli"><summary>Dettagli del lavoro e strada</summary>' + dettagli + '</details>');
 
     if (c.stato === "confermato") {
       html += '<button class="tasto primario" id="apri">Inizia il cantiere</button>';
     }
+    const giorni = Object.keys(perGiorno).sort();
     html +=
+      '<p class="avanzamento"><strong>' + fatti + ' di ' + tot + '</strong> appartamenti</p>' +
       '<div class="barra-avanzamento"><span style="width:' + Math.round(fatti / tot * 100) + '%"></span></div>' +
-      '<p class="sotto">' + fatti + ' di ' + tot + ' appartamenti · ' + n.fatto + ' fatti · ' + (n.assente + n["in parte"]) + ' da recuperare · ' + n.ripartitori + ' termosifoni rilevati</p>' +
-      (Object.keys(perGiorno).length ? '<p class="sotto">' + Object.keys(perGiorno).sort().map(function (g) { return dataBreve(g) + ": " + perGiorno[g] + " appartamenti"; }).join(" · ") + '</p>' : "");
+      '<p>' + plurale(n.fatto, "fatto", "fatti") + ' · ' + (n.assente + n["in parte"]) + ' da recuperare</p>' +
+      '<p class="sotto">' + plurale(n.ripartitori, "termosifone rilevato", "termosifoni rilevati") +
+      (giorni.length ? ' · ' + giorni.map(function (g) { return (g === oggi() ? "oggi " : dataBreve(g) + ": ") + plurale(perGiorno[g], "appartamento", "appartamenti"); }).join(" · ") : "") + '</p>';
 
+    // Il primo «da fare» della lista è il prossimo: segno arancio, così il tecnico non deve cercare.
+    const prossimo = c.stato === "in corso" ? Object.keys(scale).sort().reduce(function (t, k) { return t.concat(scale[k]); }, []).find(function (a) { return a.stato === "da fare"; }) : null;
     Object.keys(scale).sort().forEach(function (s) {
       html += '<h2>Scala ' + esc(s) + '</h2><ul class="lista">' +
         scale[s].map(function (a) {
-          return '<li><a href="#/app/' + c.id + '/' + a.id + '">' +
+          const eProssimo = prossimo && prossimo.id === a.id;
+          return '<li' + (eProssimo ? ' class="prossimo"' : '') + '><a href="#/app/' + c.id + '/' + a.id + '">' +
             '<span class="grande">Int. ' + esc(a.interno) + '</span>' +
-            '<span class="orario">' + esc(nomePiano(a.piano)) + '<br>' + esc(a.orario) + '</span>' +
-            '<span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + (a.daInviare ? " ↑" : "") + '</span></a></li>';
+            '<span class="orario">' + esc(nomePiano(a.piano)) + '<br>' + esc(a.orario) + (a.daInviare ? '<br><span class="da-inviare">da inviare</span>' : '') + '</span>' +
+            (eProssimo ? '<span class="stato prossimo">prossimo</span>' : '<span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>') + '</a></li>';
         }).join("") + '</ul>';
     });
 
@@ -682,7 +697,7 @@
     const chiuso = !!a.manleva || a.stato === "assente";
     const conti = Regole.contiAppartamento(a);
     let html =
-      '<a class="indietro" href="#/cantiere/' + c.id + '">‹ ' + esc(c.nome) + '</a>' +
+      '<a class="indietro" href="#/cantiere/' + c.id + '">' + FRECCIA + '' + esc(c.nome) + '</a>' +
       '<h1>' + esc("Interno " + a.interno) + '</h1>' +
       '<p class="sotto">Scala ' + esc(a.scala) + ', ' + esc(nomePiano(a.piano)) + ' · ' + esc(a.orario) + (a.nomeUnita ? ' · ' + esc(a.nomeUnita) : '') + '</p>' +
       '<p><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>' + (a.motivo ? ' <span class="sotto">' + esc(a.motivo) + '</span>' : "") + '</p>';
@@ -722,7 +737,9 @@
     }
 
     // 2 · Termosifoni rilevati, uno alla volta
-    html += '<h2>Termosifoni · ' + conti.rilevati + (conti.contati !== null ? ' di ' + conti.contati : '') + '</h2>';
+    html += '<div class="testa-conto"><h2>Termosifoni</h2>' +
+      (conti.contati !== null ? '<p class="conto"><strong>' + conti.rilevati + ' di ' + conti.contati + '</strong>' +
+        (!chiuso ? ' <button class="tasto-testo" id="riconta" type="button">Cambia</button>' : '') + '</p>' : '') + '</div>';
     if (conti.contati) html += '<div class="barra-avanzamento"><span style="width:' + Math.min(100, Math.round(conti.rilevati / conti.contati * 100)) + '%"></span></div>';
     if (a.termosifoni.length) {
       html += '<ul class="lista">' + a.termosifoni.map(function (t, i) {
@@ -735,9 +752,13 @@
     } else if (!chiuso) {
       html += '<p class="sotto">Nessun termosifone ancora. Si fa uno alla volta: misura, monta, leggi il codice, foto.</p>';
     }
-    if (!chiuso) {
-      html += '<a class="tasto ' + (conti.mancano === 0 ? '' : 'primario') + '" href="#/term/' + c.id + '/' + a.id + '/nuovo">+ Rileva il termosifone ' + (a.termosifoni.length + 1) + '</a>' +
-        '<button class="tasto leggero" id="riconta" type="button">Ho contato male: cambia il numero (' + conti.contati + ')</button>';
+    // Finché mancano termosifoni la fine resta nascosta: un solo tasto pieno, «rileva».
+    const aLavoro = !chiuso && a.stato === "da fare" && conti.mancano > 0 && !a.finitoPrima;
+    if (aLavoro) {
+      html += '<a class="tasto primario" href="#/term/' + c.id + '/' + a.id + '/nuovo">+ Rileva il termosifone ' + (a.termosifoni.length + 1) + '</a>' +
+        '<button class="tasto-testo" id="finito-prima" type="button">Ho finito prima: chiudi l\'appartamento</button>';
+    } else if (!chiuso) {
+      html += '<a class="tasto-testo" href="#/term/' + c.id + '/' + a.id + '/nuovo">+ Rileva un altro termosifone</a>';
     }
 
     // 3 · Fine appartamento: i conti devono tornare, oppure si scrive perché
@@ -750,8 +771,8 @@
         '<p class="sotto">' + (a.assenza && a.assenza.posizione ? 'Posizione del telefono salvata (± ' + (a.assenza.posizione.precisione || "?") + ' m).' : 'Posizione non salvata (permesso negato o niente segnale).') + '</p>' +
         (a.assenza && a.assenza.verbaleId ? '<p><strong>Verbale di passaggio</strong> pronto: va all\'amministratore con «Manda tutto».</p>' + tastiFile("verbale", "il verbale") : "") + '</div>' +
         '<button class="tasto" id="riapri">L\'inquilino è arrivato: riapri</button>';
-    } else {
-      html += '<h2>Fine appartamento</h2>';
+    } else if (!aLavoro) {
+      html += '<div class="fine"><h2>Fine appartamento</h2>';
       if (conti.tornano) html += '<p class="esito-codice ok">I conti tornano: ' + conti.contati + ' contati, ' + conti.rilevati + ' rilevati.</p>';
       else {
         html += '<p class="avviso">Contati ' + conti.contati + ', rilevati ' + conti.rilevati + '. Se è giusto così, scrivi perché.</p>' +
@@ -762,7 +783,8 @@
         '<span>Ho chiesto all\'inquilino: altri termosifoni in bagni, corridoio, cantina o soffitta?</span></label>' +
         '<p class="errore" id="errore-fine" hidden></p>' +
         '<button class="tasto primario" id="firma" ' + (a.termosifoni.length ? "" : "disabled") + '>Fatto: fai firmare la manleva</button>' +
-        '<div class="tasti-due"><button class="tasto" id="assente">Assente</button><button class="tasto" id="in-parte" ' + (a.termosifoni.length ? "" : "disabled") + '>Fatto in parte</button></div>';
+        '<button class="tasto" id="in-parte" ' + (a.termosifoni.length ? "" : "disabled") + '>Fatto in parte</button>' +
+        '<button class="tasto-testo" id="assente" type="button">Assente</button></div>';
     }
     html += '<label for="note">Note</label><textarea id="note" placeholder="Es. valvola da cambiare in cucina">' + esc(a.note) + '</textarea>';
     html += '<div id="pannello-motivo"></div>';
@@ -772,7 +794,8 @@
       dopo: function () {
         const $ = function (id) { return document.getElementById(id); };
         $("note").onchange = function () { a.note = this.value; segnaDaInviare(a); salva(); };
-        if ($("riconta")) $("riconta").onclick = function () { a.contati = null; salva(); disegna(); };
+        if ($("riconta")) $("riconta").onclick = function () { a.contati = null; a.finitoPrima = false; salva(); disegna(); };
+        if ($("finito-prima")) $("finito-prima").onclick = function () { a.finitoPrima = true; salva(); disegna(); $("errore-fine") && $("errore-fine").scrollIntoView({ block: "center" }); };
         if (a.manleva) collegaTastiFile("manleva", a.manleva.pdfId, nomePdf(c, a, "manleva"));
         if (a.assenza) collegaTastiFile("verbale", a.assenza.verbaleId, nomePdf(c, a, "verbale di passaggio"));
         if ($("nota-conti")) $("nota-conti").onchange = function () { a.notaConti = this.value.trim(); salva(); };
@@ -892,19 +915,20 @@
     const bloccato = !!a.manleva;
     const posto = nuovo ? a.termosifoni.length + 1 : a.termosifoni.indexOf(t) + 1;
     const v = function (x) { return esc(x == null ? "" : x); };
+    const altraStanza = !!b.locale && A.locali.indexOf(b.locale) < 0;
 
     const html =
-      '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">‹ Interno ' + esc(a.interno) + '</a>' +
+      '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">' + FRECCIA + 'Interno ' + esc(a.interno) + '</a>' +
       '<h1>' + (nuovo ? "Termosifone " + posto : esc(t.locale || "Termosifone " + posto)) + '</h1>' +
       '<p class="sotto">Uno alla volta: misura, monta, leggi il codice, foto.</p>' +
       (bloccato ? '<p class="avviso">Manleva già firmata: si può solo guardare.</p>' : "") +
       '<fieldset class="modulo"' + (bloccato ? " disabled" : "") + '>' +
 
       '<h2>1 · Stanza</h2>' +
-      '<div class="chips">' + A.locali.map(function (l) {
+      '<div class="chips griglia">' + A.locali.map(function (l) {
         return '<button type="button" class="chip' + (b.locale === l ? " scelto" : "") + '" data-locale="' + esc(l) + '">' + esc(l) + '</button>';
-      }).join("") + '</div>' +
-      '<label for="locale" class="nascosta">Stanza</label><input id="locale" value="' + v(b.locale) + '" placeholder="Oppure scrivi la stanza">' +
+      }).join("") + '<button type="button" class="chip' + (altraStanza ? " scelto" : "") + '" id="altra-stanza">Altro…</button></div>' +
+      '<div id="riga-locale"' + (altraStanza ? "" : " hidden") + '><label for="locale">Quale stanza?</label><input id="locale" value="' + v(b.locale) + '" placeholder="Es. Lavanderia"></div>' +
 
       '<h2>2 · Tipo</h2>' +
       '<label for="tipo" class="nascosta">Tipo di termosifone</label><select id="tipo"><option value="">Scegli il tipo…</option>' +
@@ -936,7 +960,7 @@
       '<h2>5 · Matricola</h2>' +
       '<div class="campo-codice"><label for="codice" class="nascosta">Matricola del ripartitore</label>' +
       '<input id="codice" inputmode="numeric" maxlength="8" autocomplete="off" value="' + v(b.matricola) + '" placeholder="8 cifre">' +
-      '<button class="tasto primario" id="leggi" type="button">Leggi</button></div>' +
+      '<button class="tasto" id="leggi" type="button">' + CODICE_A_BARRE + 'Leggi</button></div>' +
       '<p class="esito-codice" id="letto" aria-live="polite"></p>' +
 
       '<h2>6 · Foto</h2>' +
@@ -960,15 +984,14 @@
         // Foto già salvata: si mostra quella grande, non la miniatura.
         if (b.fotoId) leggiFile(b.fotoId).then(function (blob) { if (blob && $("anteprima")) $("anteprima").src = URL.createObjectURL(blob); });
 
+        function scegliChip(el) { Array.prototype.forEach.call(document.querySelectorAll(".chips.griglia .chip"), function (x) { x.classList.toggle("scelto", x === el); }); }
         Array.prototype.forEach.call(document.querySelectorAll("[data-locale]"), function (el) {
-          el.onclick = function () {
-            $("locale").value = el.getAttribute("data-locale");
-            Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (x) { x.classList.toggle("scelto", x === el); });
-          };
+          el.onclick = function () { $("locale").value = el.getAttribute("data-locale"); $("riga-locale").hidden = true; scegliChip(el); };
         });
-        $("locale").oninput = function () {
-          const val = this.value;
-          Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (x) { x.classList.toggle("scelto", x.getAttribute("data-locale") === val); });
+        $("altra-stanza").onclick = function () {
+          scegliChip(this); $("riga-locale").hidden = false;
+          if (A.locali.indexOf($("locale").value) >= 0) $("locale").value = "";
+          $("locale").focus();
         };
         $("tipo").onchange = function () { $("catalogo").hidden = this.value !== "catalogo"; };
 
@@ -979,10 +1002,12 @@
           // Montaggio: un quarto dell'altezza, e il numero da cercare sulla dima.
           const m = Regole.montaggio(h, A);
           $("montaggio").innerHTML = m.stato === "ok"
-            ? '<p class="grande-montaggio">' + m.mm + ' mm <span>' + esc(A.montaggio.da) + '</span></p>' +
+            ? '<div class="numeri-montaggio">' +
+                '<div><span class="etichetta">Sulla dima</span><strong>' + (m.dima || "—") + '</strong></div>' +
+                '<div><span class="etichetta">' + esc(A.montaggio.da.charAt(0).toUpperCase() + A.montaggio.da.slice(1)) + '</span><strong>' + m.mm + ' <small>mm</small></strong></div></div>' +
+              (m.dima ? '' : '<p class="avviso">Fuori dai numeri della dima (' + A.dima.min + '–' + A.dima.max + '): misura col metro.</p>') +
               '<p>Un quarto dell\'altezza, al centro tra due canne.</p>' +
-              (m.dima ? '<p>Sulla dima cerca il <strong class="numero-dima">' + m.dima + '</strong></p>' : '<p class="avviso">Fuori dai numeri della dima (' + A.dima.min + '–' + A.dima.max + '): misura col metro.</p>') +
-              '<p class="sotto">❓ Regola da confermare con ' + esc(A.sigla) + ': misura dal bordo alto, al centro del ripartitore.</p>'
+              (A.mostraDaVerificare ? '<p class="sotto">❓ Regola da confermare con ' + esc(A.sigla) + ': misura dal bordo alto, al centro del ripartitore.</p>' : '')
             : m.stato === "cm"
               ? '<p class="avviso">L\'altezza sembra in centimetri: scrivila in millimetri (es. 36 cm = 360) e qui compare il punto di montaggio.</p>'
               : '<p class="sotto">Scrivi l\'altezza: qui compare dove montare il ripartitore.</p>';
@@ -1094,7 +1119,7 @@
     const c = cantiere(cid), a = c && appartamento(c, aid);
     if (!a) return nonTrovato();
     const html =
-      '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">‹ Interno ' + esc(a.interno) + '</a>' +
+      '<a class="indietro" href="#/app/' + c.id + '/' + a.id + '">' + FRECCIA + 'Interno ' + esc(a.interno) + '</a>' +
       '<h1>Manleva</h1>' +
       '<p class="sotto">' + esc(c.nome) + ' · ' + esc(etichettaApp(a)) + '</p>' +
       '<div class="scheda"><p><strong>' + a.termosifoni.length + (a.termosifoni.length === 1 ? ' termosifone' : ' termosifoni') + ' con ripartitore</strong></p>' +
@@ -1137,7 +1162,7 @@
     const recuperi = S.cantieri.reduce(function (t, c) { return t + c.appartamenti.filter(function (a) { return a.stato === "assente" || a.stato === "in parte"; }).length; }, 0);
     return {
       html:
-        '<a class="indietro" href="#/">‹ Inizio</a><h1>Ufficio</h1>' +
+        '<a class="indietro" href="#/">' + FRECCIA + 'Inizio</a><h1>Ufficio</h1>' +
         '<a class="scheda" href="#/recuperi"><div class="riga"><strong>Da recuperare</strong><span class="stato ' + (recuperi ? "assente" : "") + '">' + recuperi + '</span></div><p class="sotto">Appartamenti assenti o fatti in parte, per zona.</p></a>' +
         '<a class="tasto primario" href="#/nuovo">+ Nuovo cantiere</a>' +
         '<a class="tasto" href="#/importa">Importa la copia di un tecnico</a>' +
@@ -1157,11 +1182,17 @@
     const passi = ["richiesto", "confermato", "in corso", "chiuso dal tecnico", "controllato", "mandato", "in Wondel"];
     const tm = Regole.tempoMedio(c);
     let html =
-      '<a class="indietro" href="#/ufficio">‹ Ufficio</a><h1>' + esc(c.nome) + '</h1>' +
+      '<a class="indietro" href="#/ufficio">' + FRECCIA + 'Ufficio</a><h1>' + esc(c.nome) + '</h1>' +
       '<p class="sotto">' + esc(c.indirizzo) + ' · ' + esc(c.amministratore) + '</p>' +
-      '<div class="scheda"><p class="sotto">' + passi.map(function (p) { return p === c.stato ? '<strong style="color:var(--accento)">' + esc(p) + '</strong>' : esc(p); }).join(" → ") + '</p></div>' +
-      '<div class="scheda"><dl class="dati"><dt>Fatti</dt><dd>' + n.fatto + '</dd><dt>In parte</dt><dd>' + n["in parte"] + '</dd><dt>Assenti</dt><dd>' + n.assente + '</dd><dt>Da fare</dt><dd>' + n["da fare"] + '</dd><dt>Ripartitori</dt><dd>' + n.ripartitori + '</dd>' +
-      '<dt>Tempo medio</dt><dd>' + (tm.media === null ? "— (nessun appartamento finito)" : tm.media + " min per appartamento, misurato su " + tm.n) + ' · il cartello ne usa ' + A.minutiPerAppartamento + '</dd></dl></div>';
+      '<div class="scheda passi"><p class="passo-ora">Passo ' + (passi.indexOf(c.stato) + 1) + ' di ' + passi.length + ' · ' + esc(c.stato.charAt(0).toUpperCase() + c.stato.slice(1)) + '</p>' +
+      '<div class="segmenti">' + passi.map(function (p, i) { const k = passi.indexOf(c.stato); return '<span class="' + (i < k ? "fatto" : i === k ? "ora" : "") + '"></span>'; }).join("") + '</div>' +
+      (passi.indexOf(c.stato) < passi.length - 1 ? '<p class="sotto">Poi: ' + esc(passi[passi.indexOf(c.stato) + 1]) + '</p>' : '') + '</div>' +
+      '<div class="scheda"><div class="quattro">' +
+      [["fatto", n.fatto, "fatti"], ["in-parte", n["in parte"], "in parte"], ["assente", n.assente, "assenti"], ["da-fare", n["da fare"], "da fare"]].map(function (x) {
+        return '<div class="conteggio"><span class="stato ' + x[0] + ' solo-icona" aria-hidden="true"></span><strong>' + x[1] + '</strong> ' + x[2] + '</div>';
+      }).join("") + '</div>' +
+      '<p class="riga-sopra"><strong>' + plurale(n.ripartitori, "ripartitore", "ripartitori") + '</strong> installati</p>' +
+      '<p class="sotto">Tempo per appartamento: ' + (tm.media === null ? "ancora da misurare (serve almeno un appartamento finito con inizio e fine registrati)" : "<strong>" + tm.media + " min</strong> in media, su " + plurale(tm.n, "appartamento", "appartamenti")) + '. Il cartello ne usa ' + A.minutiPerAppartamento + '.</p></div>';
     if (c.stato === "chiuso dal tecnico") html += '<p>Controlla foto e dati, poi segna il cantiere come controllato.</p><button class="tasto primario" id="controllato">Segna come controllato</button>';
     if (c.stato === "controllato") html += '<a class="tasto primario" href="#/manda/' + c.id + '">Manda tutto</a>';
     if (c.stato === "mandato") html += '<p class="sotto">Mandato. Ora importa il file in Wondel.</p><a class="tasto" href="#/manda/' + c.id + '">Rivedi file e mail</a><button class="tasto primario" id="wondel">Segna come importato in Wondel</button>';
@@ -1190,7 +1221,7 @@
     const conti = Regole.contiAppartamento(a);
     const t = a.termosifoni || [];
     let html =
-      '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a>' +
+      '<a class="indietro" href="#/ufficio/' + c.id + '">' + FRECCIA + '' + esc(c.nome) + '</a>' +
       '<h1>Interno ' + esc(a.interno) + '</h1>' +
       '<p class="sotto">Scala ' + esc(a.scala) + ', ' + esc(nomePiano(a.piano)) + (a.nomeUnita ? ' · ' + esc(a.nomeUnita) : '') + '</p>' +
       '<p><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span>' + (a.motivo ? ' <span class="sotto">' + esc(a.motivo) + '</span>' : "") + '</p>' +
@@ -1265,7 +1296,7 @@
         righe.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join("") + '</tr>'; }).join("") + '</table></div>'
       : '<p class="sotto">Ancora nessun termosifone rilevato.</p>';
     const html =
-      '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a><h1>Manda tutto</h1>' +
+      '<a class="indietro" href="#/ufficio/' + c.id + '">' + FRECCIA + '' + esc(c.nome) + '</a><h1>Manda tutto</h1>' +
       '<p class="sotto">Ecco cosa parte. Nella demo non parte niente da solo: mail e invii sono un\'anteprima, i file si scaricano o si condividono a mano.</p>' +
       '<h2>1 · Foglio per EQUO</h2>' +
       '<p class="sotto">Stesse 17 colonne dell\'esportazione di EQUO, un termosifone per riga. È quello che oggi si scrive a mano in EQUO.</p>' +
@@ -1309,7 +1340,7 @@
     const nomi = Object.keys(zone).sort();
     return {
       html:
-        '<a class="indietro" href="#/ufficio">‹ Ufficio</a><h1>Da recuperare</h1>' +
+        '<a class="indietro" href="#/ufficio">' + FRECCIA + 'Ufficio</a><h1>Da recuperare</h1>' +
         '<p class="sotto">Divisi per zona, così si fissa un giorno di recupero per zona.</p>' +
         (nomi.length ? nomi.map(function (z) {
           return '<h2>' + esc(z) + ' (' + zone[z].length + ')</h2><ul class="lista">' + zone[z].map(function (x) {
@@ -1325,7 +1356,7 @@
     const ordinati = c.appartamenti.slice().sort(function (x, y) { return x.scala.localeCompare(y.scala) || x.piano - y.piano || (+x.interno) - (+y.interno); });
     return {
       html:
-        '<a class="indietro" href="#/ufficio/' + c.id + '">‹ ' + esc(c.nome) + '</a><h1>Cartello</h1>' +
+        '<a class="indietro" href="#/ufficio/' + c.id + '">' + FRECCIA + '' + esc(c.nome) + '</a><h1>Cartello</h1>' +
         '<p class="sotto">Da stampare e appendere in condominio. Solo numeri di interno, mai i nomi. Il QR per cambiare orario arriva nella prossima versione.</p>' +
         '<button class="tasto primario" id="pdf-cartello" type="button">PDF del cartello da stampare</button>' +
         '<p class="sotto" id="esito-cartello" aria-live="polite">Sul telefono si apre il menu Condividi: da lì Stampa, Salva su File o invio per mail. Sul computer si scarica.</p>' +
@@ -1391,7 +1422,7 @@
   function nuovoCantiere() {
     const zone = Array.from(new Set(S.cantieri.map(function (c) { return c.zona; }).filter(Boolean)));
     const html =
-      '<a class="indietro" href="#/ufficio">‹ Ufficio</a><h1>Nuovo cantiere</h1>' +
+      '<a class="indietro" href="#/ufficio">' + FRECCIA + 'Ufficio</a><h1>Nuovo cantiere</h1>' +
       '<label for="nc-nome">Nome del condominio</label><input id="nc-nome" placeholder="Es. Condominio Le Rose">' +
       '<label for="nc-indirizzo">Indirizzo</label><input id="nc-indirizzo" placeholder="Via, numero, città">' +
       '<div class="due-campi"><div><label for="nc-zona">Zona</label><input id="nc-zona" list="nc-zone" placeholder="Es. Imola">' +
@@ -1490,6 +1521,31 @@
     };
   }
 
+  // Guida per i tecnici (testi in guida.js). Il video si mostra solo se il file c'è.
+  function guida() {
+    const G = window.GUIDA || [];
+    return {
+      html:
+        '<a class="indietro" href="javascript:history.back()">' + FRECCIA + 'Indietro</a><h1>Guida per i tecnici</h1>' +
+        '<p class="sotto">Tutto quello che serve in cantiere, passo per passo. Si legge anche senza rete.</p>' +
+        '<nav class="indice">' + G.map(function (g, i) { return '<a href="#/guida" data-va="g' + i + '">' + esc(g.titolo) + '</a>'; }).join("") + '</nav>' +
+        G.map(function (g, i) {
+          return '<section class="guida" id="g' + i + '"><h2>' + (i + 1) + ' · ' + esc(g.titolo) + '</h2>' +
+            (g.video ? '<figure class="video-guida" data-video="' + esc(g.video.file) + '" hidden><video controls playsinline preload="metadata" src="' + esc(g.video.file) + '"></video><figcaption class="sotto">' + esc(g.video.titolo) + '</figcaption></figure>' : '') +
+            '<ol>' + g.passi.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join("") + '</ol></section>';
+        }).join(""),
+      dopo: function () {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-va]"), function (a) {
+          a.onclick = function (e) { e.preventDefault(); document.getElementById(a.getAttribute("data-va")).scrollIntoView({ behavior: "smooth" }); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("[data-video]"), function (f) {
+          const v = f.querySelector("video");
+          v.addEventListener("loadedmetadata", function () { f.hidden = false; });
+        });
+      }
+    };
+  }
+
   function nonTrovato() { return { html: '<h1>Pagina non trovata</h1><a class="tasto" href="#/">Torna all\'inizio</a>' }; }
 
   // ───────── smistamento delle schermate ─────────
@@ -1505,6 +1561,7 @@
       case "uff-app": v = ufficioAppartamento(p[1], p[2]); break;
       case "nuovo": v = nuovoCantiere(); break;
       case "importa": v = importa(); break;
+      case "guida": v = guida(); break;
       case "term": v = schedaTermosifone(p[1], p[2], p[3]); break;
       case "firma": v = schedaFirma(p[1], p[2]); break;
       case "ufficio": v = p[1] ? ufficioCantiere(p[1]) : ufficio(); break;

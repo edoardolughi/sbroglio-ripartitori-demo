@@ -102,16 +102,19 @@ window.datiEsempio = function (dati) {
       matricola: matricola(), letturaMatricola: "letta", fotoId: "", mini: "", note: "", rilevatoIl: "esempio" }, modelli[quale], extra || {});
   }
   const oggi = new Date().toISOString().slice(0, 10);
+  // Inizio e fine inventati: 22-34 minuti ad appartamento, per vedere il tempo medio in ufficio.
+  let ora = Date.now() - 6 * 3600000;
+  function tempi(minuti) { const t = { iniziatoIl: ora, finitoIl: ora + minuti * 60000 }; ora += (minuti + 5) * 60000; return t; }
   function firmata(a, nome) { a.manleva = { nome: nome + " (inventato)", quando: "esempio", firma: null, pdfId: null }; a.mailInquilino = "inquilino@esempio.it"; }
 
   // Cantiere 1: a metà lavoro.
   const c1 = dati.cantieri[0];
   c1.stato = "in corso";
   const [a1, a2, a3, a4] = c1.appartamenti;
-  Object.assign(a1, { contati: 4, chiestoInquilino: true, stato: "fatto", completatoIl: oggi,
+  Object.assign(a1, tempi(31), { contati: 4, chiestoInquilino: true, stato: "fatto", completatoIl: oggi,
     termosifoni: [termo("Cucina", "tubolare"), termo("Soggiorno", "ghisa"), termo("Bagno", "salviette"), termo("Camera matrimoniale", "tubolare")] });
   firmata(a1, "Anna Rossi");
-  Object.assign(a2, { contati: 3, chiestoInquilino: true, stato: "in parte", completatoIl: oggi, motivo: "Stanza chiusa a chiave: camera dei ragazzi",
+  Object.assign(a2, tempi(22), { contati: 3, chiestoInquilino: true, stato: "in parte", completatoIl: oggi, motivo: "Stanza chiusa a chiave: camera dei ragazzi",
     notaConti: "Camera chiusa a chiave, si torna al recupero", termosifoni: [termo("Cucina", "piastra"), termo("Bagno", "salviette", { letturaMatricola: "a mano" })] });
   firmata(a2, "Luca Bianchi");
   Object.assign(a3, { stato: "assente", completatoIl: oggi, motivo: "Non c'era nessuno", assenza: { quando: "esempio", posizione: null } });
@@ -125,7 +128,7 @@ window.datiEsempio = function (dati) {
   c3.appartamenti.forEach(function (a, i) {
     a.id = "g" + (i + 1);
     if (i === 3) { Object.assign(a, { stato: "assente", completatoIl: oggi, motivo: "Rifiuta l'intervento", assenza: { quando: "esempio", posizione: null } }); return; }
-    Object.assign(a, { contati: 4, chiestoInquilino: true, stato: "fatto", completatoIl: oggi,
+    Object.assign(a, tempi([27, 34, 25][i]), { contati: 4, chiestoInquilino: true, stato: "fatto", completatoIl: oggi,
       termosifoni: [termo("Cucina", "tubolare"), termo("Soggiorno", "tubolare"), termo("Bagno", "salviette"), termo("Camera matrimoniale", "piastra")] });
     firmata(a, ["Paola Neri", "Giorgio Galli", "Sara Conti"][i]);
   });
