@@ -273,6 +273,84 @@
     return { nome: nome, appartamenti: Array.from(appartamenti.values()), termosifoni: termosifoni };
   }
 
+  // ───────── più telefoni sullo stesso cantiere ─────────
+  // Ordine degli stati: quando si uniscono due copie del cantiere vince lo stato più avanti.
+  const PASSI = ["richiesto", "confermato", "in corso", "chiuso dal tecnico", "controllato", "mandato", "in Wondel"];
+
+  // Unisce la copia arrivata (da un altro telefono) con quella di questo telefono, appartamento per appartamento:
+  // vince la versione modificata più di recente (campo aggiornatoIl, messo a ogni modifica).
+  // Restituisce il cantiere unito, il resoconto e i file (foto, PDF) da copiare dalla copia arrivata.
+  function unisciCantiere(locale, arrivato) {
+    const r = { nuovi: [], aggiornati: [], uguali: [], piuVecchi: [], file: [] };
+    function fileDi(a) {
+      const f = [];
+      (a.termosifoni || []).forEach(function (t) { if (t.fotoId) f.push(t.fotoId); });
+      if (a.manleva && a.manleva.pdfId) f.push(a.manleva.pdfId);
+      if (a.assenza && a.assenza.verbaleId) f.push(a.assenza.verbaleId);
+      return f;
+    }
+    if (!locale) {
+      const copia = JSON.parse(JSON.stringify(arrivato));
+      copia.appartamenti.forEach(function (a) { r.nuovi.push(a.interno); r.file = r.file.concat(fileDi(a)); });
+      return { cantiere: copia, resoconto: r, cantiereNuovo: true };
+    }
+    const unito = JSON.parse(JSON.stringify(locale));
+    arrivato.appartamenti.forEach(function (a) {
+      const i = unito.appartamenti.findIndex(function (x) { return x.id === a.id; });
+      if (i < 0) { unito.appartamenti.push(JSON.parse(JSON.stringify(a))); r.nuovi.push(a.interno); r.file = r.file.concat(fileDi(a)); return; }
+      const qui = unito.appartamenti[i].aggiornatoIl || 0, la = a.aggiornatoIl || 0;
+      if (la > qui) { unito.appartamenti[i] = JSON.parse(JSON.stringify(a)); r.aggiornati.push(a.interno); r.file = r.file.concat(fileDi(a)); }
+      else if (la === qui) r.uguali.push(a.interno);
+      else r.piuVecchi.push(a.interno);
+    });
+    if (PASSI.indexOf(arrivato.stato) > PASSI.indexOf(unito.stato)) unito.stato = arrivato.stato;
+    return { cantiere: unito, resoconto: r, cantiereNuovo: false };
+  }
+
+  // ───────── tempi veri ─────────
+  // Dall'inizio del rilievo (conteggio) alla fine (firma, in parte o assente), in minuti.
+  function durataMinuti(a) {
+    if (a.iniziatoIl == null || a.finitoIl == null || a.finitoIl < a.iniziatoIl) return null;
+    return Math.round((a.finitoIl - a.iniziatoIl) / 60000);
+  }
+  // Media sugli appartamenti finiti con un rilievo (gli assenti senza rilievo non contano).
+  function tempoMedio(c) {
+    const d = c.appartamenti.filter(function (a) { return a.stato !== "assente"; }).map(durataMinuti).filter(function (x) { return x !== null; });
+    if (!d.length) return { media: null, n: 0 };
+    return { media: Math.round(d.reduce(function (t, x) { return t + x; }, 0) / d.length), n: d.length };
+  }
+
+  // ───────── Excel per l'amministratore ─────────
+  // «Al signor Rossi ne avete montati tot»: una riga per appartamento (richiesta del 19/11).
+  const INTESTAZIONE_AMMINISTRATORE = ["SCALA", "PIANO", "INTERNO", "UNITA' IMMOBILIARE", "ESITO", "RIPARTITORI INSTALLATI", "MOTIVO / NOTE", "DATA"];
+  function righeAmministratore(c) {
+    return c.appartamenti.slice().sort(function (x, y) {
+      return String(x.scala).localeCompare(String(y.scala)) || x.piano - y.piano || (+x.interno) - (+y.interno);
+    }).map(function (a) {
+      const passaggio = a.stato === "assente" && a.assenza ? "passati il " + a.assenza.quando : "";
+      return [a.scala, a.piano, String(a.interno), a.nomeUnita || ("Interno " + a.interno), a.stato,
+        (a.termosifoni || []).length, [a.motivo, a.notaConti, passaggio].filter(Boolean).join(" · "), a.completatoIl || ""];
+    });
+  }
+  // Foglio XML 2003 generico (si apre con Excel), stesso formato del foglio per EQUO.
+  function xmlFoglio(nomeFoglio, titoli, intestazione, righe) {
+    function cella(v) {
+      if (v === null || v === undefined || v === "") return "<s:Cell/>";
+      return '<s:Cell><s:Data s:Type="' + (typeof v === "number" ? "Number" : "String") + '">' + escXml(v) + "</s:Data></s:Cell>";
+    }
+    function riga(celle) { return "<s:Row>" + celle.map(cella).join("") + "</s:Row>"; }
+    const corpo = titoli.map(function (t) { return riga([t]); }).concat([riga(intestazione)]).concat(righe.map(riga));
+    return "﻿<?xml version='1.0'?>\n<?mso-application progid='Excel.Sheet'?>\n" +
+      '<s:Workbook xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:s="urn:schemas-microsoft-com:office:spreadsheet">\n' +
+      '<s:Worksheet s:Name="' + escXml(nomeFoglio) + '"><s:Table>\n' + corpo.join("\n") + "\n</s:Table></s:Worksheet>\n</s:Workbook>\n";
+  }
+  function xmlAmministratore(c, azienda) {
+    const righe = righeAmministratore(c);
+    const tot = righe.reduce(function (t, r) { return t + r[5]; }, 0);
+    return xmlFoglio("Riepilogo", [c.nome + " · " + c.indirizzo, "Riepilogo per l'amministratore · " + azienda.nome],
+      INTESTAZIONE_AMMINISTRATORE, righe.concat([["", "", "", "", "Totale", tot, "", ""]]));
+  }
+
   // Nome di file pulito: «Condominio Le Querce» → «condominio-le-querce».
   function nomeFile(t) {
     return String(t || "rilievo").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -297,6 +375,13 @@
     nomeFile: nomeFile,
     generaInterni: generaInterni,
     leggiElencoIncollato: leggiElencoIncollato,
-    leggiFoglioEquo: leggiFoglioEquo
+    leggiFoglioEquo: leggiFoglioEquo,
+    unisciCantiere: unisciCantiere,
+    durataMinuti: durataMinuti,
+    tempoMedio: tempoMedio,
+    INTESTAZIONE_AMMINISTRATORE: INTESTAZIONE_AMMINISTRATORE,
+    righeAmministratore: righeAmministratore,
+    xmlFoglio: xmlFoglio,
+    xmlAmministratore: xmlAmministratore
   };
 });

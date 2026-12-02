@@ -228,3 +228,62 @@ test("da EQUO: celle saltate (Index), prefisso ss: e totali in fondo", () => {
   assert.deepEqual([t.locale, t.h, t.matricola, t.conSonda, t.tipo], ["Ingresso", "600", "56324150", true, "equo"]);
   assert.throws(() => R.leggiFoglioEquo("<Workbook></Workbook>", []), /Non è il foglio/);
 });
+
+function cantiereUnione() {
+  const app = (id, interno, agg, extra) => Object.assign({ id, scala: "A", piano: 0, interno, stato: "da fare", termosifoni: [], aggiornatoIl: agg }, extra || {});
+  return {
+    id: "c9", nome: "Unione", stato: "in corso",
+    appartamenti: [app("a1", "1", 100), app("a2", "2", 100), app("a3", "3", 300)]
+  };
+}
+
+test("più telefoni: si uniscono le copie, vince l'appartamento modificato per ultimo", () => {
+  const qui = cantiereUnione();
+  const la = cantiereUnione();
+  la.stato = "chiuso dal tecnico";
+  la.appartamenti[0] = Object.assign({}, la.appartamenti[0], { stato: "fatto", aggiornatoIl: 200,
+    termosifoni: [{ id: "t1", fotoId: "foto-1" }], manleva: { pdfId: "pdf-1" } });   // più recente: vince
+  la.appartamenti[2] = Object.assign({}, la.appartamenti[2], { stato: "assente", aggiornatoIl: 250 }); // più vecchio di 300: resta qui
+  la.appartamenti.push({ id: "x1", scala: "A", piano: 1, interno: "9", stato: "da fare", termosifoni: [], aggiornatoIl: 210,
+    assenza: { verbaleId: "verbale-x1" } }); // aggiunto in cantiere dall'altro telefono
+  const u = R.unisciCantiere(qui, la);
+  assert.equal(u.cantiere.appartamenti.length, 4);
+  assert.equal(u.cantiere.appartamenti[0].stato, "fatto");
+  assert.equal(u.cantiere.appartamenti[2].stato, "da fare");
+  assert.equal(u.cantiere.stato, "chiuso dal tecnico");          // vince lo stato più avanti
+  assert.deepEqual(u.resoconto.aggiornati, ["1"]);
+  assert.deepEqual(u.resoconto.uguali, ["2"]);
+  assert.deepEqual(u.resoconto.piuVecchi, ["3"]);
+  assert.deepEqual(u.resoconto.nuovi, ["9"]);
+  assert.deepEqual(u.resoconto.file.sort(), ["foto-1", "pdf-1", "verbale-x1"]);
+  assert.equal(qui.appartamenti[0].stato, "da fare");             // la copia di questo telefono non viene toccata
+  const nuovo = R.unisciCantiere(null, la);                         // cantiere che qui non c'era
+  assert.equal(nuovo.cantiereNuovo, true);
+  assert.equal(nuovo.resoconto.nuovi.length, 4);
+});
+
+test("tempi veri: durata per appartamento e media", () => {
+  assert.equal(R.durataMinuti({ iniziatoIl: 0, finitoIl: 25 * 60000 }), 25);
+  assert.equal(R.durataMinuti({ iniziatoIl: 0 }), null);
+  assert.equal(R.durataMinuti({ iniziatoIl: 10, finitoIl: 5 }), null);
+  const c = { appartamenti: [{ iniziatoIl: 0, finitoIl: 20 * 60000 }, { iniziatoIl: 0, finitoIl: 31 * 60000 }, { stato: "assente" },
+    { stato: "assente", iniziatoIl: 0, finitoIl: 60000 }] }; // assente dopo il conteggio: non conta
+  assert.deepEqual(R.tempoMedio(c), { media: 26, n: 2 });
+  assert.deepEqual(R.tempoMedio({ appartamenti: [] }), { media: null, n: 0 });
+});
+
+test("Excel per l'amministratore: una riga per appartamento, totale e XML valido", () => {
+  const c = { nome: "Condominio X", indirizzo: "Via Y 1", appartamenti: [
+    { scala: "B", piano: 0, interno: "3", stato: "assente", motivo: "Non c'era nessuno", assenza: { quando: "02/12/26, 10:57" }, termosifoni: [] },
+    { scala: "A", piano: 1, interno: "2", nomeUnita: "Rossi", stato: "fatto", termosifoni: [{}, {}, {}], completatoIl: "2026-12-02" }
+  ] };
+  const r = R.righeAmministratore(c);
+  assert.deepEqual(r[0], ["A", 1, "2", "Rossi", "fatto", 3, "", "2026-12-02"]);
+  assert.equal(r[1][6], "Non c'era nessuno · passati il 02/12/26, 10:57");
+  const xml = R.xmlAmministratore(c, { nome: "SEAR" });
+  assert.ok(xml.includes('<s:Worksheet s:Name="Riepilogo">'));
+  assert.ok(xml.includes('<s:Data s:Type="String">Totale</s:Data></s:Cell><s:Cell><s:Data s:Type="Number">3</s:Data>'));
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), cp = require("node:child_process");
+  const f = path.join(os.tmpdir(), "prova-amm-" + process.pid + ".xml");
+  fs.writeFileSync(f, xml); cp.execFileSync("xmllint", ["--noout", f]); fs.unlinkSync(f);
+});

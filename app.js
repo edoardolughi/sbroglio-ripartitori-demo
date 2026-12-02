@@ -90,6 +90,10 @@
     return archivio("readwrite", function (st) { return st.clear(); }).catch(function () {});
   }
 
+  // ───────── chi usa il telefono ─────────
+  function nomeTecnico() { try { return localStorage.getItem("sbroglio-tecnico") || ""; } catch (e) { return ""; } }
+  function salvaNomeTecnico(n) { try { localStorage.setItem("sbroglio-tecnico", n); } catch (e) {} }
+
   // ───────── aiuti ─────────
   function esc(t) {
     return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
@@ -138,7 +142,8 @@
     S.cantieri.forEach(function (c) { c.appartamenti.forEach(function (a) { if (a.daInviare) n++; }); });
     return n;
   }
-  function segnaDaInviare(a) { a.daInviare = true; }
+  // Ogni modifica a un appartamento: da inviare, con l'ora (serve a unire le copie di più telefoni).
+  function segnaDaInviare(a) { a.daInviare = true; a.aggiornatoIl = Date.now(); }
   function aggiornaRete() {
     if (!S) return;
     const n = daInviare();
@@ -230,6 +235,107 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     esito("Scaricato: " + file.name);
   }
+  // Tutti i file (foto, manleve, verbali) di un cantiere.
+  function fileDelCantiere(c) {
+    const f = [];
+    c.appartamenti.forEach(function (a) {
+      (a.termosifoni || []).forEach(function (t) { if (t.fotoId) f.push({ id: t.fotoId, cartella: "foto", est: ".jpg" }); });
+      if (a.manleva && a.manleva.pdfId) f.push({ id: a.manleva.pdfId, cartella: "manleve", est: ".pdf" });
+      if (a.assenza && a.assenza.verbaleId) f.push({ id: a.assenza.verbaleId, cartella: "verbali", est: ".pdf" });
+    });
+    return f;
+  }
+  // Copia completa del cantiere in un .zip: rilievo, foto, PDF, foglio per EQUO, Excel per l'amministratore.
+  // Serve a tre cose: non perdere niente se il telefono si rompe; passare il cantiere dall'ufficio ai tecnici;
+  // riportare in ufficio il lavoro di ogni tecnico (che lo importa e lo unisce).
+  async function creaZip(c) {
+    const zip = new window.JSZip();
+    zip.file("rilievo.json", JSON.stringify({ app: "sbroglio-ripartitori", versione: 2, azienda: A.nome, tecnico: nomeTecnico(),
+      esportatoIl: new Date().toISOString(), cantiere: c }, null, 2));
+    zip.file("ripartitori-per-EQUO.xml", Regole.xmlEquo(c, A));
+    zip.file("riepilogo-per-amministratore.xml", Regole.xmlAmministratore(c, A));
+    zip.file("LEGGIMI.txt", "Copia del cantiere «" + c.nome + "» fatta con Sbroglio il " + adesso() + (nomeTecnico() ? " da " + nomeTecnico() : "") + ".\n" +
+      "rilievo.json = tutti i dati (si importa nell'app con «Ricevi un cantiere o un rilievo»).\n" +
+      "foto/, manleve/, verbali/ = i file. I due .xml si aprono con Excel.\n");
+    let mancanti = 0;
+    for (const f of fileDelCantiere(c)) {
+      const blob = await leggiFile(f.id);
+      if (blob) zip.file(f.cartella + "/" + f.id + f.est, blob); else mancanti++;
+    }
+    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+    return { file: new File([blob], Regole.nomeFile(c.nome) + "-copia-" + oggi() + ".zip", { type: "application/zip" }), mancanti: mancanti };
+  }
+  // Due tocchi: «Prepara» crea lo zip (ci vuole qualche secondo), «Manda» lo condivide. Il telefono
+  // apre il menu Condividi solo se il tocco è appena avvenuto, per questo non si fa tutto in un tocco.
+  function sezioneCopia(prefisso) {
+    return '<div class="scheda"><p><strong>Copia di sicurezza</strong></p>' +
+      '<p class="sotto">Un file con tutto il cantiere: dati, foto, manleve e verbali. Mandalo all\'ufficio (WhatsApp, mail, Drive) a fine giornata: finché non c\'è il collegamento al server, i dati esistono solo su questo telefono.</p>' +
+      '<button class="tasto" type="button" id="' + prefisso + '-prepara">Prepara la copia</button>' +
+      '<button class="tasto primario" type="button" id="' + prefisso + '-manda" hidden>Manda la copia</button>' +
+      '<p class="sotto" id="' + prefisso + '-esito" aria-live="polite"></p></div>';
+  }
+  function collegaCopia(prefisso, c) {
+    const prep = document.getElementById(prefisso + "-prepara"), manda = document.getElementById(prefisso + "-manda"), esito = document.getElementById(prefisso + "-esito");
+    if (!prep) return;
+    prep.onclick = async function () {
+      prep.disabled = true; esito.textContent = "Preparo la copia…";
+      try {
+        const r = await creaZip(c);
+        const mb = (r.file.size / 1048576).toFixed(1);
+        esito.textContent = "Pronta: " + r.file.name + " (" + mb + " MB)" + (r.mancanti ? " · " + r.mancanti + " file non trovati" : "") +
+          (r.file.size > 20 * 1048576 ? ". Pesa più di 20 MB: per mail può essere troppo grande, meglio WhatsApp o Drive." : ".");
+        prep.hidden = true; manda.hidden = false;
+        manda.onclick = function () { condividiOScarica(r.file, function (t) { esito.textContent = t; }); };
+      } catch (e) { esito.textContent = "Copia non riuscita: " + (e && e.message ? e.message : e); prep.disabled = false; }
+    };
+  }
+
+  // Ricevi un cantiere (dall'ufficio) o un rilievo (da un tecnico): si importa la copia .zip e si unisce.
+  function importa() {
+    return {
+      html:
+        '<a class="indietro" href="javascript:history.back()">‹ Indietro</a><h1>Ricevi un cantiere o un rilievo</h1>' +
+        '<p class="sotto">Scegli la copia (.zip) arrivata per WhatsApp, mail o Drive. Se il cantiere è già su questo telefono, l\'app unisce appartamento per appartamento: vince la versione modificata per ultima. Niente viene cancellato.</p>' +
+        '<label class="tasto primario" for="file-copia">Scegli la copia</label>' +
+        '<input id="file-copia" type="file" accept=".zip,application/zip,.json,application/json" hidden>' +
+        '<div id="esito-importa" aria-live="polite"></div>',
+      dopo: function () {
+        document.getElementById("file-copia").onchange = async function () {
+          const f = this.files && this.files[0];
+          const out = document.getElementById("esito-importa");
+          if (!f) return;
+          out.innerHTML = '<p class="sotto">Leggo la copia…</p>';
+          try {
+            let dati, zip = null;
+            if (/\.json$/i.test(f.name)) dati = JSON.parse(await f.text());
+            else { zip = await window.JSZip.loadAsync(f); dati = JSON.parse(await zip.file("rilievo.json").async("string")); }
+            if (!dati || !dati.cantiere || !Array.isArray(dati.cantiere.appartamenti)) throw new Error("non è una copia di un cantiere Sbroglio");
+            const qui = cantiere(dati.cantiere.id);
+            const u = Regole.unisciCantiere(qui, dati.cantiere);
+            let copiati = 0;
+            if (zip) {
+              for (const id of u.resoconto.file) {
+                const voce = zip.file(new RegExp("^(foto|manleve|verbali)/" + id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.(jpg|pdf)$"))[0];
+                if (voce) { await salvaFile(id, await voce.async("blob")); copiati++; }
+              }
+            }
+            if (qui) S.cantieri[S.cantieri.indexOf(qui)] = u.cantiere; else S.cantieri.push(u.cantiere);
+            await salva();
+            const r = u.resoconto;
+            const elenco = function (t, x) { return x.length ? '<li>' + t + ': ' + x.length + ' (int. ' + x.map(esc).join(", ") + ')</li>' : ""; };
+            out.innerHTML = '<div class="scheda"><p class="esito-codice ok">' + (u.cantiereNuovo ? "Cantiere nuovo su questo telefono" : "Copia unita") + ': ' + esc(u.cantiere.nome) + '</p>' +
+              '<ul class="resoconto">' + elenco("Appartamenti nuovi", r.nuovi) + elenco("Aggiornati con la copia arrivata", r.aggiornati) +
+              elenco("Uguali", r.uguali) + elenco("Tenuti quelli di questo telefono, più recenti", r.piuVecchi) + '</ul>' +
+              '<p class="sotto">' + copiati + ' file copiati (foto, manleve, verbali)' + (dati.tecnico ? ' · copia di ' + esc(dati.tecnico) : '') + '.</p>' +
+              '<a class="tasto" href="#/ufficio/' + u.cantiere.id + '">Apri in ufficio</a><a class="tasto" href="#/cantiere/' + u.cantiere.id + '">Apri come tecnico</a></div>';
+          } catch (e) {
+            out.innerHTML = '<p class="errore">Copia non letta: ' + esc(e && e.message ? e.message : e) + '.</p>';
+          }
+        };
+      }
+    };
+  }
+
   function sezioneEsporta(c) {
     const n = Regole.righeEquo(c, A).length;
     return '<div class="scheda">' +
@@ -359,7 +465,8 @@
       "Condominio: " + c.nome + ", " + c.indirizzo,
       "Appartamento: " + etichettaApp(a),
       "Data e ora: " + a.manleva.quando,
-      "Firmato da: " + a.manleva.nome
+      "Firmato da: " + a.manleva.nome,
+      "Tecnico: " + (a.tecnico || nomeTecnico() || "—")
     ].forEach(function (t) { doc.text(t, 20, y); y += 6; });
     y += 4;
     doc.setFont("helvetica", "bold"); doc.text("Termosifoni e ripartitori", 20, y); y += 6;
@@ -445,10 +552,30 @@
   }
 
   function tecnico() {
+    // Prima volta su questo telefono: come si chiama il tecnico (finisce in manleve, verbali e rilievo).
+    if (!nomeTecnico() || location.hash === "#/tecnico/nome") {
+      return {
+        html: '<a class="indietro" href="#/">‹ Inizio</a><h1>Come ti chiami?</h1>' +
+          '<p class="sotto">Il tuo nome va su manleve, verbali e rilievi fatti da questo telefono. Si chiede una volta sola.</p>' +
+          '<label for="nome-tecnico">Nome e cognome</label><input id="nome-tecnico" autocomplete="name" value="' + esc(nomeTecnico()) + '">' +
+          '<button class="tasto primario" id="salva-nome">Avanti</button>',
+        dopo: function () {
+          const campo = document.getElementById("nome-tecnico");
+          campo.focus();
+          document.getElementById("salva-nome").onclick = function () {
+            const n = campo.value.trim();
+            if (!n) { campo.focus(); return; }
+            salvaNomeTecnico(n);
+            location.hash === "#/tecnico" ? disegna() : vai("#/tecnico");
+          };
+        }
+      };
+    }
     const attivi = S.cantieri.filter(function (c) { return ["confermato", "in corso"].indexOf(c.stato) >= 0; });
     return {
       html:
         '<a class="indietro" href="#/">‹ Inizio</a><h1>I tuoi cantieri</h1>' +
+        '<p class="sotto">Sei ' + esc(nomeTecnico()) + ' · <a href="#/tecnico/nome" class="link-piano">cambia</a></p>' +
         (attivi.length ? attivi.map(function (c) {
           const n = contaStati(c), tot = c.appartamenti.length, fatti = tot - n["da fare"];
           return '<a class="scheda" href="#/cantiere/' + c.id + '">' +
@@ -456,7 +583,9 @@
             '<p class="sotto">' + esc(c.indirizzo) + ' · ' + c.date.map(dataBreve).join(", ") + '</p>' +
             '<div class="barra-avanzamento"><span style="width:' + Math.round(fatti / tot * 100) + '%"></span></div>' +
             '<p class="sotto">' + fatti + ' di ' + tot + ' appartamenti · ' + n.ripartitori + ' ripartitori</p></a>';
-        }).join("") : '<p class="sotto">Nessun cantiere aperto.</p>')
+        }).join("") : '<p class="sotto">Nessun cantiere aperto.</p>') +
+        '<a class="tasto leggero" href="#/importa">Ricevi un cantiere o un rilievo</a>' +
+        '<a class="tasto leggero" href="#/guida">Guida per i tecnici</a>'
     };
   }
 
@@ -509,7 +638,7 @@
         '<div><label for="na-int">Interno</label><input id="na-int"></div></div>' +
         '<p class="errore" id="na-errore" hidden></p><button class="tasto primario" id="na-ok" type="button">Aggiungi e apri</button></div>';
     }
-    if (c.stato !== "confermato") html += '<h2>Rilievo</h2>' + sezioneEsporta(c);
+    if (c.stato !== "confermato") html += '<h2>Rilievo</h2>' + sezioneEsporta(c) + sezioneCopia("copia");
 
     if (c.stato === "in corso") {
       html += '<h2>Fine cantiere</h2>';
@@ -525,6 +654,7 @@
         const ch = document.getElementById("chiudi");
         if (ch) ch.onclick = function () { c.stato = "chiuso dal tecnico"; salva(); vai("#/tecnico"); };
         collegaEsporta(c);
+        collegaCopia("copia", c);
         const ag = document.getElementById("agg-app");
         if (ag) ag.onclick = function () { document.getElementById("pannello-app").hidden = false; ag.hidden = true; document.getElementById("na-int").focus(); };
         const ok = document.getElementById("na-ok");
@@ -583,7 +713,8 @@
           document.getElementById("conta").onclick = function () {
             const n = Regole.numero(campo.value);
             if (n === null) { campo.focus(); return; }
-            a.contati = n; segnaDaInviare(a); salva(); disegna();
+            a.contati = n; a.iniziatoIl = a.iniziatoIl || Date.now(); a.tecnico = nomeTecnico();
+            segnaDaInviare(a); salva(); disegna();
           };
           document.getElementById("assente").onclick = function () { chiediMotivo(a, "assente", function () { segnaAssente(c, a); }); };
         }
@@ -691,6 +822,7 @@
     a.stato = "assente";
     a.completatoIl = oggi();
     a.assenza = { quando: adesso(), posizione: null, verbaleId: null };
+    a.finitoIl = Date.now(); a.tecnico = a.tecnico || nomeTecnico();
     segnaDaInviare(a);
     salvaVerbale(c, a).then(disegna);
     // Posizione del telefono come prova contro «non siete venuti». Se il permesso manca, si va avanti senza.
@@ -731,7 +863,7 @@
       ["Data e ora del passaggio", a.assenza.quando],
       ["Esito", "Intervento non eseguito: " + (a.motivo || "assente")],
       ["Posizione del telefono", pos ? pos.lat + ", " + pos.lon + " (precisione ± " + (pos.precisione || "?") + " m)" : "non disponibile (permesso negato o niente segnale)"],
-      ["Tecnico", "— (il nome arriverà con gli accessi personali dei tecnici)"]
+      ["Tecnico", a.tecnico || nomeTecnico() || "—"]
     ].forEach(function (r) {
       doc.setFont("helvetica", "bold"); doc.text(r[0], 20, y);
       doc.setFont("helvetica", "normal");
@@ -934,7 +1066,7 @@
             if (b.fotoId) togliFile(b.fotoId);
             b.fotoId = idFoto; b.mini = fotoNuova.mini;
           }
-          b.rilevatoIl = adesso();
+          b.rilevatoIl = adesso(); b.tecnico = nomeTecnico();
           if (b.daEquo) b.controllato = true;
           if (nuovo) a.termosifoni.push(b);
           else a.termosifoni[a.termosifoni.indexOf(t)] = b;
@@ -988,6 +1120,7 @@
             a.stato = a.statoPrevisto || "fatto";
             a.completatoIl = oggi();
             a.manleva = { nome: nome, quando: adesso(), firma: img, pdfId: null };
+            a.finitoIl = Date.now();
             const pdf = creaPdfManleva(c, a);
             if (pdf) { a.manleva.pdfId = "pdf-" + a.id + "-" + Date.now(); await salvaFile(a.manleva.pdfId, pdf); }
             segnaDaInviare(a);
@@ -1007,6 +1140,7 @@
         '<a class="indietro" href="#/">‹ Inizio</a><h1>Ufficio</h1>' +
         '<a class="scheda" href="#/recuperi"><div class="riga"><strong>Da recuperare</strong><span class="stato ' + (recuperi ? "assente" : "") + '">' + recuperi + '</span></div><p class="sotto">Appartamenti assenti o fatti in parte, per zona.</p></a>' +
         '<a class="tasto primario" href="#/nuovo">+ Nuovo cantiere</a>' +
+        '<a class="tasto" href="#/importa">Importa la copia di un tecnico</a>' +
         '<h2>Cantieri</h2>' +
         S.cantieri.map(function (c) {
           const n = contaStati(c);
@@ -1021,22 +1155,26 @@
     if (!c) return nonTrovato();
     const n = contaStati(c);
     const passi = ["richiesto", "confermato", "in corso", "chiuso dal tecnico", "controllato", "mandato", "in Wondel"];
+    const tm = Regole.tempoMedio(c);
     let html =
       '<a class="indietro" href="#/ufficio">‹ Ufficio</a><h1>' + esc(c.nome) + '</h1>' +
       '<p class="sotto">' + esc(c.indirizzo) + ' · ' + esc(c.amministratore) + '</p>' +
       '<div class="scheda"><p class="sotto">' + passi.map(function (p) { return p === c.stato ? '<strong style="color:var(--accento)">' + esc(p) + '</strong>' : esc(p); }).join(" → ") + '</p></div>' +
-      '<div class="scheda"><dl class="dati"><dt>Fatti</dt><dd>' + n.fatto + '</dd><dt>In parte</dt><dd>' + n["in parte"] + '</dd><dt>Assenti</dt><dd>' + n.assente + '</dd><dt>Da fare</dt><dd>' + n["da fare"] + '</dd><dt>Ripartitori</dt><dd>' + n.ripartitori + '</dd></dl></div>';
+      '<div class="scheda"><dl class="dati"><dt>Fatti</dt><dd>' + n.fatto + '</dd><dt>In parte</dt><dd>' + n["in parte"] + '</dd><dt>Assenti</dt><dd>' + n.assente + '</dd><dt>Da fare</dt><dd>' + n["da fare"] + '</dd><dt>Ripartitori</dt><dd>' + n.ripartitori + '</dd>' +
+      '<dt>Tempo medio</dt><dd>' + (tm.media === null ? "— (nessun appartamento finito)" : tm.media + " min per appartamento, misurato su " + tm.n) + ' · il cartello ne usa ' + A.minutiPerAppartamento + '</dd></dl></div>';
     if (c.stato === "chiuso dal tecnico") html += '<p>Controlla foto e dati, poi segna il cantiere come controllato.</p><button class="tasto primario" id="controllato">Segna come controllato</button>';
     if (c.stato === "controllato") html += '<a class="tasto primario" href="#/manda/' + c.id + '">Manda tutto</a>';
     if (c.stato === "mandato") html += '<p class="sotto">Mandato. Ora importa il file in Wondel.</p><a class="tasto" href="#/manda/' + c.id + '">Rivedi file e mail</a><button class="tasto primario" id="wondel">Segna come importato in Wondel</button>';
     if (["confermato", "in corso"].indexOf(c.stato) >= 0) html += '<p class="sotto">Il tecnico sta lavorando. «Manda tutto» si sblocca quando chiude il cantiere.</p>';
     html += '<a class="tasto leggero" href="#/cartello/' + c.id + '">Cartello per il condominio</a>';
+    html += '<h2>Ai tecnici</h2><p class="sotto">Per dare il cantiere ai tecnici: prepara la copia e mandala a ognuno. Loro la aprono con «Ricevi un cantiere o un rilievo»; a fine giornata ti rimandano la loro copia e tu la importi.</p>' + sezioneCopia("copia-uff");
     html += '<h2>Appartamenti</h2><ul class="lista">' + c.appartamenti.map(function (a) {
       return '<li><a href="#/uff-app/' + c.id + '/' + a.id + '"><span class="grande">Int. ' + esc(a.interno) + '</span><span class="orario">Scala ' + esc(a.scala) + ' · ' + (a.termosifoni || []).length + ' termosifoni</span><span class="stato ' + classeStato(a.stato) + '">' + esc(a.stato) + '</span></a></li>';
     }).join("") + '</ul>';
     return {
       html: html,
       dopo: function () {
+        collegaCopia("copia-uff", c);
         const k = document.getElementById("controllato");
         if (k) k.onclick = function () { c.stato = "controllato"; salva(); disegna(); };
         const w = document.getElementById("wondel");
@@ -1063,6 +1201,8 @@
       (a.notaConti ? '<dt>Perché</dt><dd>' + esc(a.notaConti) + '</dd>' : "") +
       '<dt>Chiesto all\'inquilino</dt><dd>' + (a.chiestoInquilino ? "sì" : "no") + '</dd>' +
       (a.completatoIl ? '<dt>Chiuso il</dt><dd>' + esc(dataBreve(a.completatoIl)) + '</dd>' : "") +
+      (Regole.durataMinuti(a) !== null ? '<dt>Tempo</dt><dd>' + Regole.durataMinuti(a) + ' min</dd>' : "") +
+      (a.tecnico ? '<dt>Tecnico</dt><dd>' + esc(a.tecnico) + '</dd>' : "") +
       '</dl></div>';
     if (t.length) {
       html += '<h2>Termosifoni (' + t.length + ')</h2><ul class="lista">' + t.map(function (x, i) {
@@ -1110,7 +1250,7 @@
       '<p><strong>' + n.ripartitori + (n.ripartitori === 1 ? ' ripartitore' : ' ripartitori') + '</strong> installati in <strong>' + (n.fatto + n["in parte"]) + ((n.fatto + n["in parte"]) === 1 ? ' appartamento' : ' appartamenti') + '</strong> su ' + c.appartamenti.length + '. ' +
       (n.assente + n["in parte"] ? (n.assente + n["in parte"]) + ' appartamenti sono da recuperare: le scriveremo le nuove date.' : 'Nessun appartamento da recuperare.') + '</p>' +
       '<table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th style="text-align:left;padding:6px">Appartamento</th><th style="text-align:left;padding:6px">Esito</th><th style="text-align:right;padding:6px">Ripartitori</th></tr>' + righe + '</table>' +
-      '<p style="margin-top:16px">Ogni inquilino ha ricevuto la propria dichiarazione firmata.</p>' +
+      '<p style="margin-top:16px">In allegato l\'Excel con l\'esito e i ripartitori di ogni appartamento' + (c.appartamenti.some(function (a) { return a.stato === "assente"; }) ? ' e i verbali di passaggio degli assenti' : '') + '. Ogni inquilino ha ricevuto la propria dichiarazione firmata.</p>' +
       '<p>Cordiali saluti,<br>' + esc(A.nome) + '</p></div>';
   }
 
@@ -1130,6 +1270,9 @@
       '<h2>1 · Foglio per EQUO</h2>' +
       '<p class="sotto">Stesse 17 colonne dell\'esportazione di EQUO, un termosifone per riga. È quello che oggi si scrive a mano in EQUO.</p>' +
       tabella + sezioneEsporta(c) +
+      '<h2>Excel per l\'amministratore</h2>' +
+      '<p class="sotto">Una riga per appartamento: esito e quanti ripartitori sono stati installati («al signor Rossi ne avete montati tre»). Va in allegato alla mail.</p>' +
+      '<button class="tasto" type="button" id="excel-amm">Excel per l\'amministratore</button><p class="sotto" id="esito-excel" aria-live="polite"></p>' +
       '<h2>2 · Mail all\'amministratore</h2><iframe class="anteprima-mail" id="mail-amm" title="Anteprima della mail all\'amministratore"></iframe>' +
       '<h2>3 · Manleve agli inquilini (' + firmati.length + ')</h2>' +
       (firmati.length ? '<ul class="lista">' + firmati.map(function (a) {
@@ -1144,6 +1287,10 @@
       html: html,
       dopo: function () {
         document.getElementById("mail-amm").srcdoc = mailAmministratore(c);
+        document.getElementById("excel-amm").onclick = function () {
+          condividiOScarica(new File([Regole.xmlAmministratore(c, A)], Regole.nomeFile(c.nome) + "-riepilogo-amministratore.xml", { type: "text/xml" }),
+            function (t) { document.getElementById("esito-excel").textContent = t; });
+        };
         collegaEsporta(c);
         preparaLinkFile("[data-pdf]", "data-pdf");
         const k = document.getElementById("conferma-invio");
@@ -1357,6 +1504,7 @@
       case "app": v = schedaAppartamento(p[1], p[2]); break;
       case "uff-app": v = ufficioAppartamento(p[1], p[2]); break;
       case "nuovo": v = nuovoCantiere(); break;
+      case "importa": v = importa(); break;
       case "term": v = schedaTermosifone(p[1], p[2], p[3]); break;
       case "firma": v = schedaFirma(p[1], p[2]); break;
       case "ufficio": v = p[1] ? ufficioCantiere(p[1]) : ufficio(); break;
