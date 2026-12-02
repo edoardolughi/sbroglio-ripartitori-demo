@@ -6,7 +6,7 @@
 window.AZIENDA = {
   nome: "SEAR Servizi Tecnici",
   sigla: "SEAR",
-  telefonoInquilini: "numero di SEAR (da inserire)",
+  telefonoInquilini: "0542 670588",   // numero per gli inquilini, sul cartello (dato da Edo il 02/12/2026)
 
   // «Assente»: il tecnico non riesce a entrare in casa. Tutto l'appartamento va recuperato.
   motiviAssenza: [

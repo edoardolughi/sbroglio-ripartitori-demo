@@ -1128,6 +1128,9 @@
     }
     ultimaPagina = location.hash;
     disegna();
+    // Chiede al telefono di non cancellare da solo dati e foto quando la memoria scarseggia
+    // (Android lo concede alle app installate; se dice no, si va avanti uguale).
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
       navigator.serviceWorker.register("sw.js").catch(function () {});
     }
