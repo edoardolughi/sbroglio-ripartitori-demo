@@ -1,0 +1,18 @@
+{
+  "battito": 0.534,
+  "primo": 0.279,
+  "scene": [
+    { "tipo": "logo", "battiti": 8, "titolo": "App dei ripartitori", "sotto": "Il lavoro in cantiere, dal telefono." },
+    { "tipo": "telefono", "battiti": 8, "immagine": "schermate/01-cantiere.png", "titolo": "Ogni cantiere,\nsul telefono.", "sotto": "Appartamenti, orari e strada.", "entra": true },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/02-conteggio.png", "titolo": "Conta.", "sotto": "Quanti termosifoni ci sono in casa." },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/04-misure-montaggio.png", "titolo": "Misura.", "sotto": "Il punto di montaggio lo calcola l'app.", "zoom": "04-montaggio", "movimento": "avanti", "forza": 1.6 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/05-matricola-foto.png", "titolo": "Leggi.", "sotto": "La matricola dal codice a barre.", "zoom": "05-matricola", "movimento": "indietro", "forza": 1.9 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/05-matricola-foto.png", "titolo": "Fotografa.", "sotto": "Con la dima appoggiata.", "zoom": "05-foto", "movimento": "avanti", "forza": 1.5 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/07-firma.png", "titolo": "Firma.", "sotto": "Manleva col dito, PDF subito." },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/09-assente-verbale.png", "titolo": "Nessuno in casa?", "sotto": "Verbale con ora e posizione.", "zoom": "09-verbale", "movimento": "indietro", "forza": 1.55 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/10-senza-rete.png", "titolo": "Anche senza rete.", "sotto": "In cantina si lavora lo stesso.", "zoom": "10-rete", "movimento": "avanti", "forza": 1.9 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/11-ufficio.png", "titolo": "In ufficio,\ntutto pronto.", "sotto": "Ogni cantiere, passo per passo.", "zoom": "11-passi", "movimento": "avanti", "forza": 1.4 },
+    { "tipo": "telefono", "battiti": 4, "immagine": "schermate/12-manda-tutto.png", "titolo": "Pronto per EQUO.", "sotto": "Foglio EQUO, mail ed Excel.", "zoom": "12-tabella", "movimento": "indietro", "forza": 1.4 },
+    { "tipo": "chiusura", "titolo": "App dei ripartitori", "sotto": "" }
+  ]
+}
